@@ -28,7 +28,7 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 **Purpose**: Install the E2E toolchain required by the constitution and prepare reproducible E2E prerequisites.
 
-- [ ] T001 [P] Add `@playwright/test` to `devDependencies` and a `"test:e2e": "playwright test"` script in `frontend/package.json`
+- [X] T001 [P] Add `@playwright/test` to `devDependencies` and a `"test:e2e": "playwright test"` script in `frontend/package.json`
 - [ ] T002 [P] Create `frontend/playwright.config.ts` with `testDir: './tests/e2e'`, a Microsoft Edge project (`channel: 'msedge'`), `baseURL: 'http://127.0.0.1:5173'`, and `webServer` entries for the backend (`uv run uvicorn app.main:app`) and frontend (`npm run dev`)
 - [ ] T003 [P] Create `frontend/tests/e2e/README.md` documenting E2E prerequisites: `uv run alembic upgrade head`, `uv run python -m app.seed`, seeded credentials (`ada@example.com` / `employee-ada-2026`, `grace@example.com` / `agent-grace-2026`), and the Edge channel requirement
 
@@ -40,10 +40,10 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T004 [P] Implement `backend/app/sla.py` as a pure module with `BUSINESS_HOURS_BY_PRIORITY`, `calculate_sla_due_at(created_at, priority)`, `is_overdue(*, status, sla_due_at, now)`, and `classify_sla(*, status, sla_due_at, now)` returning `overdue | due_soon | on_track`; honor `data-model.md` `Ticket.priority`, `Ticket.status`, and `Ticket.created_at`, plus the 4-hour due-soon window from `data-model.md` `SLA Summary.due_soon`
-- [ ] T005 [P] Add `Ticket.sla_due_at` to `backend/app/models.py` as `DateTime(timezone=True)`, `nullable=False`, immutable after creation, matching `data-model.md` `Ticket.sla_due_at`
-- [ ] T006 Create `backend/alembic/versions/<new_revision>_add_sla_due_at_to_tickets.py` with `down_revision = "9df23985367c"`: add a nullable column, backfill every row from `created_at` + `priority` using a self-contained weekday-only helper, then alter to `NOT NULL`; downgrade drops the column, preserving `data-model.md` `Ticket.sla_due_at`
-- [ ] T007 Update `backend/app/seed.py` to set `sla_due_at` on every seeded ticket via `calculate_sla_due_at(created_at, priority)`, satisfying `data-model.md` `Ticket.sla_due_at` (depends on T004)
+- [X] T004 [P] Implement `backend/app/sla.py` as a pure module with `BUSINESS_HOURS_BY_PRIORITY`, `calculate_sla_due_at(created_at, priority)`, `is_overdue(*, status, sla_due_at, now)`, and `classify_sla(*, status, sla_due_at, now)` returning `overdue | due_soon | on_track`; honor `data-model.md` `Ticket.priority`, `Ticket.status`, and `Ticket.created_at`, plus the 4-hour due-soon window from `data-model.md` `SLA Summary.due_soon`
+- [X] T005 [P] Add `Ticket.sla_due_at` to `backend/app/models.py` as `DateTime(timezone=True)`, `nullable=False`, immutable after creation, matching `data-model.md` `Ticket.sla_due_at`
+- [X] T006 Create `backend/alembic/versions/<new_revision>_add_sla_due_at_to_tickets.py` with `down_revision = "9df23985367c"`: add a nullable column, backfill every row from `created_at` + `priority` using a self-contained weekday-only helper, then alter to `NOT NULL`; downgrade drops the column, preserving `data-model.md` `Ticket.sla_due_at`
+- [X] T007 Update `backend/app/seed.py` to set `sla_due_at` on every seeded ticket via `calculate_sla_due_at(created_at, priority)`, satisfying `data-model.md` `Ticket.sla_due_at` (depends on T004)
 - [ ] T008 [P] Create `frontend/src/api/tokenStore.ts` with in-memory + `localStorage` token get/set/clear helpers and a stable storage key
 - [ ] T009 [P] Update `frontend/src/types/api.ts` to change `UserRole` to `'employee' | 'agent'` per `data-model.md` `User.role` and add `TokenResponse` and login credential types matching `backend/app/schemas.py`
 - [ ] T010 [P] Create `frontend/src/api/authApi.ts` with typed `login(email, password)` (`application/x-www-form-urlencoded` to `POST /auth/token`) and `me()` (`GET /auth/me`) through `apiRequest`
@@ -64,14 +64,14 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 ### Tests for User Story 1
 
-- [ ] T015 [P] [US1] Create `backend/tests/test_sla.py` covering the 4/8/24/72 mapping, Friday 22:00 + high → Monday 06:00, Saturday start → Monday 00:00, strict `>` overdue boundary, resolved/closed never overdue, and `0 < remaining <= 4h` due-soon classification
-- [ ] T016 [P] [US1] Extend `backend/tests/test_api.py` with create/list/detail SLA assertions (`sla_due_at`, `is_overdue`, `sla_state`) for every priority, a resolved past-due ticket not overdue, and a migration test asserting `tickets.sla_due_at` exists, is non-null, and is backfilled; run tests and confirm they fail before T017–T019
+- [X] T015 [P] [US1] Create `backend/tests/test_sla.py` covering the 4/8/24/72 mapping, Friday 22:00 + high → Monday 06:00, Saturday start → Monday 00:00, strict `>` overdue boundary, resolved/closed never overdue, and `0 < remaining <= 4h` due-soon classification
+- [X] T016 [P] [US1] Extend `backend/tests/test_api.py` with create/list/detail SLA assertions (`sla_due_at`, `is_overdue`, `sla_state`) for every priority, a resolved past-due ticket not overdue, and a migration test asserting `tickets.sla_due_at` exists, is non-null, and is backfilled; run tests and confirm they fail before T017–T019
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Extend `TicketResponse` in `backend/app/schemas.py` with `sla_due_at: UTCDatetime`, `is_overdue: bool`, and `sla_state: Literal["overdue","due_soon","on_track"]` per `data-model.md` `Ticket.sla_due_at`, `Ticket.is_overdue`, and `Ticket.sla_state`
-- [ ] T018 [US1] Update `create_ticket` in `backend/app/main.py` to capture one `utc_now()`, persist it as `created_at`, and set `sla_due_at = calculate_sla_due_at(now, payload.priority.value)` from that same value per `data-model.md` `Ticket.created_at` and `Ticket.sla_due_at`; never recompute on PATCH
-- [ ] T019 [US1] Add a `_ticket_response(ticket, now)` helper in `backend/app/main.py` that computes `sla_state` via `app.sla.classify_sla` and derives `is_overdue = sla_state == "overdue"`, using the same `now` for `POST /tickets`, `GET /tickets` items, and `GET /tickets/{ticket_id}` detail, honoring `data-model.md` `Ticket.sla_state`, `Ticket.is_overdue`, and `Ticket.status`
+- [X] T017 [US1] Extend `TicketResponse` in `backend/app/schemas.py` with `sla_due_at: UTCDatetime`, `is_overdue: bool`, and `sla_state: Literal["overdue","due_soon","on_track"]` per `data-model.md` `Ticket.sla_due_at`, `Ticket.is_overdue`, and `Ticket.sla_state`
+- [X] T018 [US1] Update `create_ticket` in `backend/app/main.py` to capture one `utc_now()`, persist it as `created_at`, and set `sla_due_at = calculate_sla_due_at(now, payload.priority.value)` from that same value per `data-model.md` `Ticket.created_at` and `Ticket.sla_due_at`; never recompute on PATCH
+- [X] T019 [US1] Add a `_ticket_response(ticket, now)` helper in `backend/app/main.py` that computes `sla_state` via `app.sla.classify_sla` and derives `is_overdue = sla_state == "overdue"`, using the same `now` for `POST /tickets`, `GET /tickets` items, and `GET /tickets/{ticket_id}` detail, honoring `data-model.md` `Ticket.sla_state`, `Ticket.is_overdue`, and `Ticket.status`
 - [ ] T020 [P] [US1] Add `sla_due_at: string`, `is_overdue: boolean`, and `sla_state: 'overdue' | 'due_soon' | 'on_track'` to the `Ticket` interface in `frontend/src/types/api.ts` per `data-model.md` `Ticket.sla_state`
 - [ ] T021 [P] [US1] Create `frontend/src/components/common/SlaBadge.tsx` rendering an accessible `Overdue`, `Due soon`, or `On track` badge from a `slaState: 'overdue' | 'due_soon' | 'on_track'` prop per `data-model.md` `Ticket.sla_state` (do not duplicate classification rules in the component)
 - [ ] T022 [US1] Add formatted `sla_due_at` (`<time dateTime=...>`) and `SlaBadge` (with `slaState={ticket.sla_state}`) to `frontend/src/components/tickets/TicketCard.tsx`
@@ -91,12 +91,12 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Extend `backend/tests/test_api.py` with summary tests: agent sees all, employee sees only own, zero-ticket scope returns zeros, resolved/closed are on_track, due-soon excludes overdue/resolved/closed, and the partition invariant holds; set deterministic `sla_due_at` values through the DB session fixture
+- [X] T026 [P] [US2] Extend `backend/tests/test_api.py` with summary tests: agent sees all, employee sees only own, zero-ticket scope returns zeros, resolved/closed are on_track, due-soon excludes overdue/resolved/closed, and the partition invariant holds; set deterministic `sla_due_at` values through the DB session fixture
 
 ### Implementation for User Story 2
 
-- [ ] T027 [US2] Add `SlaSummaryResponse` to `backend/app/schemas.py` with `total`, `overdue`, `due_soon`, and `on_track` as integers `>= 0`, matching `data-model.md` `SLA Summary.total`, `SLA Summary.overdue`, `SLA Summary.due_soon`, and `SLA Summary.on_track`
-- [ ] T028 [US2] Implement `GET /tickets/sla-summary` in `backend/app/main.py` (registered before `GET /tickets/{ticket_id}`) requiring `CurrentUser`, applying the employee `Ticket.reporter_id == current_user.id` filter per `data-model.md` `Ticket.reporter_id`, classifying all scoped tickets at one `now`, and returning `SlaSummaryResponse` per `data-model.md` `SLA Summary.total`, `SLA Summary.overdue`, `SLA Summary.due_soon`, and `SLA Summary.on_track`
+- [X] T027 [US2] Add `SlaSummaryResponse` to `backend/app/schemas.py` with `total`, `overdue`, `due_soon`, and `on_track` as integers `>= 0`, matching `data-model.md` `SLA Summary.total`, `SLA Summary.overdue`, `SLA Summary.due_soon`, and `SLA Summary.on_track`
+- [X] T028 [US2] Implement `GET /tickets/sla-summary` in `backend/app/main.py` (registered before `GET /tickets/{ticket_id}`) requiring `CurrentUser`, applying the employee `Ticket.reporter_id == current_user.id` filter per `data-model.md` `Ticket.reporter_id`, classifying all scoped tickets at one `now`, and returning `SlaSummaryResponse` per `data-model.md` `SLA Summary.total`, `SLA Summary.overdue`, `SLA Summary.due_soon`, and `SLA Summary.on_track`
 - [ ] T029 [P] [US2] Add the `SlaSummary` interface to `frontend/src/types/api.ts`
 - [ ] T030 [US2] Add `getSlaSummary(signal?)` to `frontend/src/api/ticketsApi.ts` calling `GET /tickets/sla-summary` through `apiRequest`
 - [ ] T031 [US2] Create `frontend/src/hooks/useSlaSummary.ts` with abortable loading, error, and refresh behavior (depends on T030)
@@ -116,7 +116,7 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Extend `backend/tests/test_api.py` with `401` tests for `GET /tickets`, `GET /tickets/{id}`, and `GET /tickets/sla-summary` without `Authorization`, plus employee-B `403` on employee-A's ticket and role-scoped summary/list assertions
+- [X] T035 [P] [US3] Extend `backend/tests/test_api.py` with `401` tests for `GET /tickets`, `GET /tickets/{id}`, and `GET /tickets/sla-summary` without `Authorization`, plus employee-B `403` on employee-A's ticket and role-scoped summary/list assertions
 
 ### Implementation for User Story 3
 
@@ -133,12 +133,12 @@ Web application: `backend/` (FastAPI) and `frontend/` (React/Vite) at repository
 
 **Purpose**: Contract/docs sync, cleanup, and full quality-gate validation.
 
-- [ ] T040 [P] Export the updated OpenAPI document to `backend/openapi.json` and confirm SLA fields/endpoint match `specs/001-sla-tracking/contracts/openapi-sla.yaml`
-- [ ] T041 [P] Update `backend/README.md` with the SLA migration/backfill, seed behavior, and SLA endpoint usage
+- [X] T040 [P] Export the updated OpenAPI document to `backend/openapi.json` and confirm SLA fields/endpoint match `specs/001-sla-tracking/contracts/openapi-sla.yaml`
+- [X] T041 [P] Update `backend/README.md` with the SLA migration/backfill, seed behavior, and SLA endpoint usage
 - [ ] T042 [P] Update `frontend/.env.example` and `frontend/tests/e2e/README.md` with authenticated API/E2E configuration notes
 - [ ] T043 [P] Refactor `frontend/src/App.tsx` so auth-gating/workspace coordination stays readable (extract subcomponents if needed), confirm zero raw `fetch` calls, and remove unused imports across changed files
 - [ ] T044 Run the full merge gates from `specs/001-sla-tracking/quickstart.md`: `uv run ruff check .`, `uv run pytest -q`, `npm run lint`, `npm run build`, and `npx playwright test --project=msedge`; fix all failures and verify quickstart scenarios A–E
-- [ ] T045 Run `uv run python -m bandit -r app` and `uv run python -m pip_audit`, and manually re-check `backend/app/auth.py` + `backend/app/main.py` for DB-verified JWT, summary RBAC/ownership, RFC 9457 error shapes, and no committed secrets
+- [X] T045 Run `uv run python -m bandit -r app` and `uv run python -m pip_audit`, and manually re-check `backend/app/auth.py` + `backend/app/main.py` for DB-verified JWT, summary RBAC/ownership, RFC 9457 error shapes, and no committed secrets
 
 ---
 

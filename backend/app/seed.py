@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import hash_password
 from app.database import SessionLocal
-from app.models import Comment, Ticket, User
+from app.models import Comment, Ticket, User, utc_now
+from app.sla import calculate_sla_due_at
 
 
 class UserSeed(TypedDict):
@@ -190,12 +191,15 @@ def _get_or_create_ticket(
     if ticket is not None:
         return ticket, False
 
+    created_at = utc_now()
     ticket = Ticket(
         title=spec["title"],
         description=spec["description"],
         status=spec["status"],
         priority=spec["priority"],
         reporter_id=reporter.id,
+        created_at=created_at,
+        sla_due_at=calculate_sla_due_at(created_at, spec["priority"]),
     )
     db.add(ticket)
     db.flush()

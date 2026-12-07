@@ -403,6 +403,33 @@
         }
       }
     },
+    "/tickets/sla-summary": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Get SLA summary",
+        "description": "Returns SLA counts (`total`, `overdue`, `due_soon`, `on_track`) for tickets in the authenticated caller's scope. Employees only see their own tickets; agents see all. Counts always partition: `total == overdue + due_soon + on_track`.",
+        "operationId": "get_sla_summary_tickets_sla_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/tickets/{ticket_id}": {
       "get": {
         "tags": [
@@ -871,6 +898,39 @@
         "title": "HealthResponse",
         "description": "Liveness response returned by ``GET /health``."
       },
+      "SlaSummaryResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "overdue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Overdue"
+          },
+          "due_soon": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Due Soon"
+          },
+          "on_track": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "On Track"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "overdue",
+          "due_soon",
+          "on_track"
+        ],
+        "title": "SlaSummaryResponse",
+        "description": "Point-in-time SLA counts for the caller's ticket scope."
+      },
       "TicketCreate": {
         "properties": {
           "title": {
@@ -942,6 +1002,24 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "sla_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sla Due At"
+          },
+          "is_overdue": {
+            "type": "boolean",
+            "title": "Is Overdue"
+          },
+          "sla_state": {
+            "type": "string",
+            "enum": [
+              "overdue",
+              "due_soon",
+              "on_track"
+            ],
+            "title": "Sla State"
+          },
           "reporter": {
             "$ref": "#/components/schemas/UserResponse"
           },
@@ -964,6 +1042,9 @@
           "reporter_id",
           "created_at",
           "updated_at",
+          "sla_due_at",
+          "is_overdue",
+          "sla_state",
           "reporter",
           "comments"
         ],
@@ -1104,6 +1185,24 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "sla_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sla Due At"
+          },
+          "is_overdue": {
+            "type": "boolean",
+            "title": "Is Overdue"
+          },
+          "sla_state": {
+            "type": "string",
+            "enum": [
+              "overdue",
+              "due_soon",
+              "on_track"
+            ],
+            "title": "Sla State"
           }
         },
         "type": "object",
@@ -1115,7 +1214,10 @@
           "priority",
           "reporter_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "sla_due_at",
+          "is_overdue",
+          "sla_state"
         ],
         "title": "TicketResponse",
         "description": "A ticket as returned by list and write endpoints."

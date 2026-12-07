@@ -32,6 +32,7 @@ from app.auth import create_access_token, hash_password
 from app.database import Base, get_db
 from app.main import app
 from app.models import Comment, Ticket, User
+from app.sla import calculate_sla_due_at
 
 PROBLEM_PREFIX = "https://example.com/problems"
 PROBLEM_MEDIA_TYPE = "application/problem+json"
@@ -206,6 +207,24 @@ def create_comment(
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def set_ticket_sla(
+    session_factory: sessionmaker[Session],
+    ticket_id: int,
+    *,
+    status: str | None = None,
+    sla_due_at: datetime | None = None,
+) -> None:
+    """Set deterministic status/SLA values directly in the isolated test DB."""
+    with session_factory() as db:
+        ticket = db.get(Ticket, ticket_id)
+        assert ticket is not None
+        if status is not None:
+            ticket.status = status
+        if sla_due_at is not None:
+            ticket.sla_due_at = sla_due_at
+        db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -477,6 +496,7 @@ PROTECTED_REQUESTS = [
     ),
     ("GET", "/tickets", None),
     ("GET", "/tickets/1", None),
+    ("GET", "/tickets/sla-summary", None),
     ("PATCH", "/tickets/1", {"title": "Unauthenticated patch"}),
     ("DELETE", "/tickets/1", None),
     ("POST", "/tickets/1/comments", {"body": "Unauthenticated comment"}),
@@ -1639,6 +1659,240 @@ def test_response_timestamps_include_explicit_utc_offset(
 
 
 # ---------------------------------------------------------------------------
+# Tickets: SLA fields
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("priority", ["low", "medium", "high", "critical"])
+def test_create_ticket_sets_sla_due_at_from_priority(
+    client: TestClient,
+    employee_a: dict,
+    priority: str,
+) -> None:
+    ticket = create_ticket(client, employee_a["token"], priority=priority)
+
+    created_at = assert_utc_datetime(ticket["created_at"])
+    sla_due_at = assert_utc_datetime(ticket["sla_due_at"])
+
+    assert sla_due_at == calculate_sla_due_at(created_at, priority)
+    assert sla_due_at >= created_at
+    assert ticket["is_overdue"] is False
+    assert ticket["sla_state"] in {"on_track", "due_soon"}
+
+
+def test_list_and_detail_expose_matching_sla_fields(
+    client: TestClient,
+    employee_a: dict,
+) -> None:
+    ticket = create_ticket(
+        client,
+        employee_a["token"],
+        title="SLA consistency ticket",
+        priority="medium",
+    )
+
+    listing = client.get(
+        "/tickets",
+        headers=employee_a["headers"],
+        params={"limit": 100},
+    )
+    assert listing.status_code == 200, listing.text
+    item = next(
+        entry for entry in listing.json()["items"] if entry["id"] == ticket["id"]
+    )
+
+    detail = client.get(
+        f"/tickets/{ticket['id']}",
+        headers=employee_a["headers"],
+    )
+    assert detail.status_code == 200, detail.text
+    detail_body = detail.json()
+
+    for body in (item, detail_body):
+        assert body["sla_due_at"] == ticket["sla_due_at"]
+        assert body["is_overdue"] is False
+        assert body["sla_state"] in {"on_track", "due_soon"}
+        assert_utc_datetime(body["sla_due_at"])
+
+    assert detail_body["sla_state"] == item["sla_state"]
+    assert detail_body["is_overdue"] == item["is_overdue"]
+
+
+@pytest.mark.parametrize("status", ["resolved", "closed"])
+def test_inactive_past_due_ticket_is_not_overdue(
+    client: TestClient,
+    employee_a: dict,
+    session_factory: sessionmaker[Session],
+    status: str,
+) -> None:
+    ticket = create_ticket(
+        client,
+        employee_a["token"],
+        title=f"Past due but {status}",
+    )
+    set_ticket_sla(
+        session_factory,
+        ticket["id"],
+        status=status,
+        sla_due_at=datetime.now(UTC) - timedelta(hours=2),
+    )
+
+    detail = client.get(
+        f"/tickets/{ticket['id']}",
+        headers=employee_a["headers"],
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["status"] == status
+    assert detail.json()["is_overdue"] is False
+    assert detail.json()["sla_state"] == "on_track"
+
+    listing = client.get(
+        "/tickets",
+        headers=employee_a["headers"],
+        params={"limit": 100},
+    )
+    item = next(
+        entry for entry in listing.json()["items"] if entry["id"] == ticket["id"]
+    )
+    assert item["is_overdue"] is False
+    assert item["sla_state"] == "on_track"
+
+
+# ---------------------------------------------------------------------------
+# SLA summary
+# ---------------------------------------------------------------------------
+
+
+def test_sla_summary_is_zero_for_empty_scope(
+    client: TestClient,
+    employee_a: dict,
+) -> None:
+    response = client.get(
+        "/tickets/sla-summary",
+        headers=employee_a["headers"],
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "total": 0,
+        "overdue": 0,
+        "due_soon": 0,
+        "on_track": 0,
+    }
+
+
+def test_sla_summary_is_role_scoped_and_partitions_counts(
+    client: TestClient,
+    agent_account: dict,
+    employee_a: dict,
+    employee_b: dict,
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    a_overdue = create_ticket(client, employee_a["token"], title="A overdue")
+    a_due_soon = create_ticket(client, employee_a["token"], title="A due soon")
+    b_overdue = create_ticket(client, employee_b["token"], title="B overdue")
+
+    set_ticket_sla(
+        session_factory,
+        a_overdue["id"],
+        sla_due_at=now - timedelta(hours=1),
+    )
+    set_ticket_sla(
+        session_factory,
+        a_due_soon["id"],
+        sla_due_at=now + timedelta(hours=2),
+    )
+    set_ticket_sla(
+        session_factory,
+        b_overdue["id"],
+        sla_due_at=now - timedelta(hours=1),
+    )
+
+    scopes = [
+        (
+            employee_a["headers"],
+            {"total": 2, "overdue": 1, "due_soon": 1, "on_track": 0},
+        ),
+        (
+            employee_b["headers"],
+            {"total": 1, "overdue": 1, "due_soon": 0, "on_track": 0},
+        ),
+        (
+            agent_account["headers"],
+            {"total": 3, "overdue": 2, "due_soon": 1, "on_track": 0},
+        ),
+    ]
+
+    for headers, expected in scopes:
+        response = client.get("/tickets/sla-summary", headers=headers)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body == expected
+        assert body["total"] == (
+            body["overdue"] + body["due_soon"] + body["on_track"]
+        )
+
+
+def test_sla_summary_excludes_inactive_tickets_from_overdue_and_due_soon(
+    client: TestClient,
+    employee_a: dict,
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    active_overdue = create_ticket(
+        client, employee_a["token"], title="Active overdue"
+    )
+    active_due_soon = create_ticket(
+        client, employee_a["token"], title="Active due soon"
+    )
+    resolved_due_soon = create_ticket(
+        client, employee_a["token"], title="Resolved due soon"
+    )
+    closed_overdue = create_ticket(
+        client, employee_a["token"], title="Closed overdue"
+    )
+
+    set_ticket_sla(
+        session_factory,
+        active_overdue["id"],
+        sla_due_at=now - timedelta(hours=3),
+    )
+    set_ticket_sla(
+        session_factory,
+        active_due_soon["id"],
+        sla_due_at=now + timedelta(hours=1),
+    )
+    set_ticket_sla(
+        session_factory,
+        resolved_due_soon["id"],
+        status="resolved",
+        sla_due_at=now + timedelta(hours=1),
+    )
+    set_ticket_sla(
+        session_factory,
+        closed_overdue["id"],
+        status="closed",
+        sla_due_at=now - timedelta(hours=3),
+    )
+
+    response = client.get(
+        "/tickets/sla-summary",
+        headers=employee_a["headers"],
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body == {
+        "total": 4,
+        "overdue": 1,
+        "due_soon": 1,
+        "on_track": 2,
+    }
+    assert body["total"] == body["overdue"] + body["due_soon"] + body["on_track"]
+
+
+# ---------------------------------------------------------------------------
 # Alembic migrations
 # ---------------------------------------------------------------------------
 
@@ -1660,6 +1914,68 @@ def test_alembic_migrations_create_expected_tables(tmp_path: Path) -> None:
         engine.dispose()
 
     assert {"users", "tickets", "comments"} <= table_names
+
+
+def test_sla_migration_adds_non_null_backfilled_column(tmp_path: Path) -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(project_root / "alembic.ini"))
+    database_path = tmp_path / "sla_migration.db"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+    alembic_config.set_main_option("sqlalchemy.url", database_url)
+
+    # Create a legacy database, then add a ticket with no sla_due_at column.
+    command.upgrade(alembic_config, "9df23985367c")
+
+    engine = create_engine(database_url, connect_args={"check_same_thread": False})
+    try:
+        with engine.begin() as connection:
+            user_result = connection.exec_driver_sql(
+                "INSERT INTO users (name, email, password_hash, role, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    "Legacy SLA User",
+                    "legacy.sla@example.com",
+                    "$argon2id$placeholder",
+                    "employee",
+                    "2026-12-01 00:00:00.000000",
+                ),
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO tickets "
+                "(title, description, status, priority, reporter_id, "
+                "created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "Legacy Friday ticket",
+                    "Created before SLA tracking existed.",
+                    "open",
+                    "high",
+                    user_result.lastrowid,
+                    "2026-12-11 22:00:00.000000",
+                    "2026-12-11 22:00:00.000000",
+                ),
+            )
+
+        command.upgrade(alembic_config, "head")
+
+        with engine.connect() as connection:
+            sla_column = next(
+                column
+                for column in inspect(connection).get_columns("tickets")
+                if column["name"] == "sla_due_at"
+            )
+            assert sla_column["nullable"] is False
+
+            stored_value = connection.exec_driver_sql(
+                "SELECT sla_due_at FROM tickets WHERE title = ?",
+                ("Legacy Friday ticket",),
+            ).scalar_one()
+
+        assert stored_value is not None
+        # Friday 22:00 + 8 business hours rolls over the weekend to Monday 06:00.
+        assert datetime.fromisoformat(stored_value) == datetime(2026, 12, 14, 6, 0)
+    finally:
+        engine.dispose()
 
 
 def test_populated_db_migration_upgrades_legacy_users_and_blocks_placeholder_login(
