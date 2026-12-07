@@ -1,0 +1,22 @@
+---
+description: React 19, strict TypeScript, typed API client, and Playwright Edge E2E
+globs: frontend/**/*.tsx
+alwaysApply: false
+---
+
+# Frontend (React)
+
+- React 19 functional components, TypeScript strict mode, Vite. `App.tsx` coordinates views only and must not call `fetch`.
+- All HTTP goes through the typed wrapper in `src/api/client.ts` (`VITE_API_BASE_URL`, `AbortSignal`, RFC 9457 `application/problem+json`). Feature modules use `ticketsApi.ts` / `usersApi.ts`.
+- Put async loading, error, and `AbortController` cleanup in custom hooks under `src/hooks/` (for example `useTickets`).
+
+```tsx
+// BAD — untyped fetch in a component
+const res = await fetch("/tickets");
+
+// GOOD
+const tickets = await listTickets(signal);
+```
+
+- Lists use `key={item.id}`. Semantic landmarks, labeled inputs, and visible `:focus-visible` outlines.
+- E2E: Playwright on the Microsoft Edge channel (`npm run test:e2e` from `frontend/`).

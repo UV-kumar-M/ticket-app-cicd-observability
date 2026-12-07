@@ -1,0 +1,19 @@
+{
+  "version": "1.4.9.dev0",
+  "integration_state_schema": 1,
+  "installed_integrations": [
+    "generic"
+  ],
+  "integration_settings": {
+    "generic": {
+      "script": "ps",
+      "raw_options": "--commands-dir .opencode/command",
+      "parsed_options": {
+        "commands_dir": ".opencode/command"
+      },
+      "invoke_separator": "."
+    }
+  },
+  "integration": "generic",
+  "default_integration": "generic"
+}

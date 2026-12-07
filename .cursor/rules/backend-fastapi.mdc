@@ -1,0 +1,24 @@
+---
+description: FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, and auth standards
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+# Backend (FastAPI)
+
+- Python 3.14+, FastAPI, SQLAlchemy 2.0 (`select()`, `Mapped`, `mapped_column`). No raw SQL built with f-strings, `%`, or `+`.
+- Schema changes go through Alembic (`render_as_batch=True` for SQLite). Never call `Base.metadata.create_all()` in app code.
+
+```python
+# BAD
+Base.metadata.create_all(bind=engine)
+
+# GOOD — versioned migration only
+# uv run python -m alembic revision --autogenerate -m "describe change"
+# uv run python -m alembic upgrade head
+```
+
+- Pydantic v2 schemas and `pydantic-settings`. Load `SECRET_KEY` as `SecretStr` from `.env`.
+- Errors use RFC 9457 Problem Details (`application/problem+json`) from `app/exceptions.py`. Return 401 with `WWW-Authenticate: Bearer` when unauthenticated, and 403 when the caller lacks permission.
+- Passwords: Argon2id via `pwdlib`. Tokens: PyJWT HS256. Derive `reporter_id` and `author_id` from the JWT `sub`, never from the request body. Public register forces `role="employee"`.
+- Tests: pytest + httpx against a `tmp_path` SQLite database. Lint with `uv run python -m ruff check .` before merge.

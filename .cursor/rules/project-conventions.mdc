@@ -1,0 +1,11 @@
+---
+description: Repo layout, spec-driven workflow, Windows venv, and PR discipline
+alwaysApply: true
+---
+
+# Project conventions
+
+- Layout: `backend/` (FastAPI API), `frontend/` (React app), `specs/` (feature specs). The constitution is `.specify/memory/constitution.md`.
+- Spec-driven delivery: constitution → specify → plan → tasks → implement. Do not start a feature until its spec artifacts exist. Update those artifacts before changing scope or behavior.
+- Windows Python env, from `backend/`: `uv sync` creates `.venv`. Activate it with `.\.venv\Scripts\Activate.ps1`. Prefer `uv run` so activation stays optional.
+- Pull requests: work on a feature branch. Merge only after pytest, Playwright E2E, `ruff`, and the frontend typecheck/lint pass. Never commit `.env` or other secrets.
