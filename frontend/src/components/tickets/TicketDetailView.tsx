@@ -1,9 +1,10 @@
-import { useId, useState } from 'react'
+﻿import { useId, useState } from 'react'
 import type { TicketStatus, User } from '../../types/api'
 import { EmptyState } from '../common/EmptyState'
 import { ErrorBanner } from '../common/ErrorBanner'
 import { LoadingState } from '../common/LoadingState'
 import { PriorityBadge } from '../common/PriorityBadge'
+import { SlaBadge } from '../common/SlaBadge'
 import { StatusBadge } from '../common/StatusBadge'
 import { useTicketDetail } from '../../hooks/useTicketDetail'
 import { CommentForm } from './CommentForm'
@@ -153,6 +154,7 @@ export function TicketDetailView({
               <div className="ticket-detail__badges">
                 <StatusBadge status={ticket.status} />
                 <PriorityBadge priority={ticket.priority} />
+                <SlaBadge slaState={ticket.sla_state} />
               </div>
             </div>
 
@@ -191,6 +193,14 @@ export function TicketDetailView({
                 <dd>
                   <time dateTime={ticket.updated_at}>
                     {formatDateTime(ticket.updated_at)}
+                  </time>
+                </dd>
+              </div>
+              <div>
+                <dt>SLA due</dt>
+                <dd>
+                  <time dateTime={ticket.sla_due_at}>
+                    {formatDateTime(ticket.sla_due_at)}
                   </time>
                 </dd>
               </div>
@@ -304,13 +314,7 @@ export function TicketDetailView({
             />
           )}
 
-          {!usersLoading && !usersError && (
-            <CommentForm
-              ticketId={ticket.id}
-              users={users}
-              onCreated={refresh}
-            />
-          )}
+          <CommentForm ticketId={ticket.id} onCreated={refresh} />
         </>
       )}
     </section>

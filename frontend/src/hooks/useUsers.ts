@@ -1,4 +1,4 @@
-/** User list used to resolve reporter names in ticket cards and future forms. */
+﻿/** User list used to resolve reporter names in ticket cards and future forms. */
 import { useEffect, useState } from 'react'
 import { listUsers } from '../api/usersApi'
 import type { User, UserListResponse } from '../types/api'
@@ -23,15 +23,19 @@ export interface UseUsersResult {
 }
 
 /** Loads the largest user page the API allows, with abortable cleanup. */
-export function useUsers(): UseUsersResult {
+export function useUsers(enabled: boolean, role: 'employee' | 'agent' | null): UseUsersResult {
   const [reloadToken, setReloadToken] = useState(0)
   const [state, setState] = useState<UsersState>({
     response: null,
-    loading: true,
+    loading: enabled && role === 'agent',
     error: null,
   })
 
   useEffect(() => {
+    if (!enabled || role !== 'agent') {
+      return
+    }
+
     const controller = new AbortController()
     let active = true
 
@@ -60,11 +64,15 @@ export function useUsers(): UseUsersResult {
       active = false
       controller.abort()
     }
-  }, [reloadToken])
+  }, [enabled, role, reloadToken])
 
   function refresh() {
     setState((current) => ({ ...current, loading: true, error: null }))
     setReloadToken((token) => token + 1)
+  }
+
+  if (!enabled || role !== 'agent') {
+    return { users: EMPTY_USERS, total: 0, loading: false, error: null, refresh }
   }
 
   return {

@@ -1,4 +1,5 @@
-import { PriorityBadge } from '../common/PriorityBadge'
+﻿import { PriorityBadge } from '../common/PriorityBadge'
+import { SlaBadge } from '../common/SlaBadge'
 import { StatusBadge } from '../common/StatusBadge'
 import type { Ticket } from '../../types/api'
 
@@ -6,9 +7,19 @@ const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
 })
 
+const DATE_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
+
 function formatDate(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : DATE_FORMATTER.format(date)
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : DATE_TIME_FORMATTER.format(date)
 }
 
 export interface TicketCardProps {
@@ -34,6 +45,7 @@ export function TicketCard({
         <span className="ticket-card__id">#{ticket.id}</span>
         <StatusBadge status={ticket.status} />
         <PriorityBadge priority={ticket.priority} />
+        <SlaBadge slaState={ticket.sla_state} />
       </div>
 
       <h3 id={titleId} className="ticket-card__title">
@@ -50,11 +62,18 @@ export function TicketCard({
 
       <p className="ticket-card__meta">
         <span>{reporterName ?? `User #${ticket.reporter_id}`}</span>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true">•</span>
         <span>
           Updated{' '}
           <time dateTime={ticket.updated_at}>
             {formatDate(ticket.updated_at)}
+          </time>
+        </span>
+        <span aria-hidden="true">•</span>
+        <span>
+          Due{' '}
+          <time dateTime={ticket.sla_due_at}>
+            {formatDateTime(ticket.sla_due_at)}
           </time>
         </span>
       </p>

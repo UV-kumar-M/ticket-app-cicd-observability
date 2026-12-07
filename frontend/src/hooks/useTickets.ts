@@ -1,4 +1,4 @@
-/** Async state for the paginated ticket list shown on Screen 1. */
+﻿/** Async state for the paginated ticket list shown on Screen 1. */
 import { useEffect, useState } from 'react'
 import { listTickets } from '../api/ticketsApi'
 import type {
@@ -39,7 +39,7 @@ export interface UseTicketsResult {
  * request is cancellable, and superseded responses are ignored so stale
  * results cannot overwrite the current page.
  */
-export function useTickets(): UseTicketsResult {
+export function useTickets(enabled = true): UseTicketsResult {
   const [status, setStatusState] = useState<TicketStatus | undefined>(undefined)
   const [priority, setPriorityState] = useState<TicketPriority | undefined>(
     undefined,
@@ -48,11 +48,14 @@ export function useTickets(): UseTicketsResult {
   const [reloadToken, setReloadToken] = useState(0)
   const [state, setState] = useState<TicketsState>({
     response: null,
-    loading: true,
+    loading: enabled,
     error: null,
   })
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     const controller = new AbortController()
     let active = true
 
@@ -97,7 +100,7 @@ export function useTickets(): UseTicketsResult {
       active = false
       controller.abort()
     }
-  }, [status, priority, offset, reloadToken])
+  }, [enabled, status, priority, offset, reloadToken])
 
   function startRequest() {
     setState((current) => ({ ...current, loading: true, error: null }))
@@ -133,6 +136,23 @@ export function useTickets(): UseTicketsResult {
   function refresh() {
     startRequest()
     setReloadToken((token) => token + 1)
+  }
+
+  if (!enabled) {
+    return {
+      tickets: EMPTY_TICKETS,
+      total: 0,
+      limit: TICKET_PAGE_SIZE,
+      offset: 0,
+      status: undefined,
+      priority: undefined,
+      loading: false,
+      error: null,
+      setStatus,
+      setPriority,
+      goToOffset,
+      refresh,
+    }
   }
 
   return {

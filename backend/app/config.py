@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     )
 
     secret_key: SecretStr
+    database_url: str = "sqlite:///./tickets.db"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     cors_origins: list[str] = [
