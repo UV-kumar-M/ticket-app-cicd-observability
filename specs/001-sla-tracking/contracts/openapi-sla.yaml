@@ -1,0 +1,200 @@
+﻿openapi: 3.1.0
+info:
+  title: Support Ticket App - SLA Tracking (delta)
+  version: 0.2.0
+  description: |
+    Additive contract for the SLA tracking feature. Documents new/changed
+    fields and endpoints. Existing endpoints keep their current behavior;
+    ticket responses gain SLA fields.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development server
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    TicketPriority:
+      type: string
+      enum: [low, medium, high, critical]
+
+    TicketStatus:
+      type: string
+      enum: [open, in_progress, resolved, closed]
+
+    TicketResponse:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - status
+        - priority
+        - reporter_id
+        - created_at
+        - updated_at
+        - sla_due_at
+        - is_overdue
+        - sla_state
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        priority: { $ref: '#/components/schemas/TicketPriority' }
+        reporter_id: { type: integer }
+        created_at: { type: string, format: date-time, description: UTC timestamp }
+        updated_at: { type: string, format: date-time, description: UTC timestamp }
+        sla_due_at:
+          type: string
+          format: date-time
+          description: UTC SLA due date calculated at creation from priority using weekday-only business hours.
+        is_overdue:
+          type: boolean
+          description: True when status is not resolved/closed and current UTC time is strictly greater than sla_due_at.
+        sla_state:
+          type: string
+          enum: [overdue, due_soon, on_track]
+          description: Derived classification used by the per-ticket badge; matches the SLA summary bucket for the same ticket and evaluation time.
+
+    TicketDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/TicketResponse'
+        - type: object
+          required: [reporter, comments]
+          properties:
+            reporter:
+              type: object
+              description: Existing UserResponse (unchanged).
+            comments:
+              type: array
+              items:
+                type: object
+                description: Existing CommentResponse (unchanged).
+
+    SlaSummaryResponse:
+      type: object
+      required: [total, overdue, due_soon, on_track]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          description: Total tickets in the caller's scope.
+        overdue:
+          type: integer
+          minimum: 0
+          description: Tickets in scope that are active and past sla_due_at.
+        due_soon:
+          type: integer
+          minimum: 0
+          description: Tickets in scope that are active, not overdue, and due within the next 4 hours.
+        on_track:
+          type: integer
+          minimum: 0
+          description: Tickets in scope that are neither overdue nor due_soon (includes resolved/closed).
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, instance]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+      description: RFC 9457 Problem Details (existing error shape).
+
+paths:
+  /tickets/sla-summary:
+    get:
+      tags: [Tickets]
+      summary: Get SLA summary
+      description: |
+        Returns SLA counts for tickets in the authenticated caller's scope.
+        Employee: only own tickets. Agent: all tickets.
+        total = overdue + due_soon + on_track.
+      operationId: getSlaSummary
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SLA summary for the caller's scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlaSummaryResponse'
+              example:
+                total: 12
+                overdue: 2
+                due_soon: 1
+                on_track: 9
+        '401':
+          description: Missing/invalid/expired token or user no longer exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden (reserved; endpoint requires any authenticated user).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /tickets:
+    get:
+      tags: [Tickets]
+      summary: List tickets (SLA fields included)
+      description: Existing list endpoint; each item now includes sla_due_at and is_overdue. Ownership-scoped by role.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated tickets with SLA fields.
+    post:
+      tags: [Tickets]
+      summary: Create ticket (sets sla_due_at)
+      description: Existing create endpoint; response now includes sla_due_at and is_overdue. sla_due_at is computed from priority at creation.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Created ticket with SLA fields.
+
+  /tickets/{ticket_id}:
+    get:
+      tags: [Tickets]
+      summary: Get ticket detail (SLA fields included)
+      description: Existing detail endpoint; response now includes sla_due_at and is_overdue. Ownership-scoped.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Ticket detail with SLA fields.
+        '401':
+          description: Unauthorized.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '403':
+          description: Forbidden (not owner / not agent).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '404':
+          description: Ticket not found.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
