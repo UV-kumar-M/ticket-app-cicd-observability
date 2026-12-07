@@ -173,6 +173,9 @@ class TicketResponse(BaseModel):
     reporter_id: int
     created_at: UTCDatetime
     updated_at: UTCDatetime
+    sla_due_at: UTCDatetime
+    is_overdue: bool
+    sla_state: Literal["overdue", "due_soon", "on_track"]
 
 
 class CommentCreate(BaseModel):
@@ -215,6 +218,15 @@ class UserListResponse(PaginatedResponse[UserResponse]):
 
 class TicketListResponse(PaginatedResponse[TicketResponse]):
     """Paginated tickets."""
+
+
+class SlaSummaryResponse(BaseModel):
+    """Point-in-time SLA counts for the caller's ticket scope."""
+
+    total: Annotated[int, Field(ge=0)]
+    overdue: Annotated[int, Field(ge=0)]
+    due_soon: Annotated[int, Field(ge=0)]
+    on_track: Annotated[int, Field(ge=0)]
 
 
 class CommentListResponse(PaginatedResponse[CommentResponse]):

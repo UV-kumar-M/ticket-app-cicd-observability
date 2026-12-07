@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Typed `fetch` wrapper for the Ticket API.
  *
  * - Resolves paths against `VITE_API_BASE_URL`.
@@ -10,6 +10,7 @@ import type {
   ProblemDetails,
   ValidationErrorDetail,
 } from '../types/api'
+import { getStoredToken } from './tokenStore'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 
@@ -19,9 +20,15 @@ const NETWORK_PROBLEM_DETAIL =
 
 type QueryValue = string | number | boolean | null | undefined
 
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
+
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
-  /** Plain object serialized as JSON. Omit for requests without a body. */
+  /** Plain object serialized as JSON, or URLSearchParams for form-encoded bodies. */
   body?: unknown
   signal?: AbortSignal
   headers?: Record<string, string>
@@ -167,6 +174,10 @@ function isAbortError(error: unknown): boolean {
   )
 }
 
+function isFormEncodedBody(body: unknown): body is URLSearchParams {
+  return typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams
+}
+
 /**
  * Perform a typed request and return the parsed JSON body.
  * `204 No Content` (and empty bodies) resolve to `undefined`.
@@ -180,6 +191,8 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { method = 'GET', body, signal, headers } = options
   const instance = buildUrl(path)
+  const token = getStoredToken()
+  const formEncoded = isFormEncodedBody(body)
 
   let response: Response
   try {
@@ -188,10 +201,18 @@ export async function apiRequest<T>(
       signal,
       headers: {
         Accept: 'application/json, application/problem+json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || formEncoded
+          ? {}
+          : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : formEncoded
+            ? body
+            : JSON.stringify(body),
     })
   } catch (error) {
     if (isAbortError(error)) {
@@ -218,6 +239,9 @@ export async function apiRequest<T>(
       response.statusText || `Request failed with status ${response.status}.`,
     )
     const validationErrors = parseValidationErrors(record?.errors)
+    if (response.status === 401) {
+      unauthorizedHandler?.()
+    }
     throw new ApiError(problem, validationErrors)
   }
 

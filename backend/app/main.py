@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import (
@@ -48,6 +49,7 @@ from app.schemas import (
     CommentListResponse,
     CommentResponse,
     HealthResponse,
+    SlaSummaryResponse,
     TicketCreate,
     TicketDetailResponse,
     TicketListResponse,
@@ -62,6 +64,7 @@ from app.schemas import (
     UserResponse,
     UserRole,
 )
+from app.sla import calculate_sla_due_at, classify_sla
 
 app = FastAPI(
     title="Ticket API with Persistence",
@@ -145,6 +148,28 @@ def _ensure_ticket_access(ticket: Ticket, current_user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to access another user's ticket.",
         )
+
+
+def _ticket_response(ticket: Ticket, now: datetime) -> TicketResponse:
+    """Serialize a ticket with SLA state derived from one evaluation instant."""
+    sla_state = classify_sla(
+        status=ticket.status,
+        sla_due_at=ticket.sla_due_at,
+        now=now,
+    )
+    return TicketResponse(
+        id=ticket.id,
+        title=ticket.title,
+        description=ticket.description,
+        status=ticket.status,
+        priority=ticket.priority,
+        reporter_id=ticket.reporter_id,
+        created_at=ticket.created_at,
+        updated_at=ticket.updated_at,
+        sla_due_at=ticket.sla_due_at,
+        is_overdue=sla_state == "overdue",
+        sla_state=sla_state,
+    )
 
 
 @app.get(
@@ -308,7 +333,7 @@ def list_users(
 )
 def create_ticket(
     payload: TicketCreate, db: DbSession, current_user: CurrentUser
-) -> Ticket:
+) -> TicketResponse:
     """Create a ticket owned by the authenticated user."""
     if (
         current_user.role != UserRole.AGENT.value
@@ -319,17 +344,20 @@ def create_ticket(
             detail="Only agents can create tickets with a non-open status.",
         )
 
+    now = utc_now()
     ticket = Ticket(
         title=payload.title,
         description=payload.description,
         status=payload.status.value,
         priority=payload.priority.value,
         reporter_id=current_user.id,
+        created_at=now,
+        sla_due_at=calculate_sla_due_at(now, payload.priority.value),
     )
     db.add(ticket)
     db.commit()
     db.refresh(ticket)
-    return ticket
+    return _ticket_response(ticket, now)
 
 
 @app.get(
@@ -371,11 +399,49 @@ def list_tickets(
         .limit(limit)
         .offset(offset)
     ).all()
+    now = utc_now()
     return TicketListResponse(
-        items=list(tickets),
+        items=[_ticket_response(ticket, now) for ticket in tickets],
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@app.get(
+    "/tickets/sla-summary",
+    response_model=SlaSummaryResponse,
+    tags=["Tickets"],
+    summary="Get SLA summary",
+    description=(
+        "Returns SLA counts (`total`, `overdue`, `due_soon`, `on_track`) for "
+        "tickets in the authenticated caller's scope. Employees only see their "
+        "own tickets; agents see all. Counts always partition: `total == "
+        "overdue + due_soon + on_track`."
+    ),
+)
+def get_sla_summary(db: DbSession, current_user: CurrentUser) -> SlaSummaryResponse:
+    """Return role-scoped SLA counts computed at one evaluation instant."""
+    conditions = []
+    if current_user.role != UserRole.AGENT.value:
+        conditions.append(Ticket.reporter_id == current_user.id)
+
+    tickets = db.scalars(select(Ticket).where(*conditions)).all()
+    now = utc_now()
+    counts = {"overdue": 0, "due_soon": 0, "on_track": 0}
+    for ticket in tickets:
+        state = classify_sla(
+            status=ticket.status,
+            sla_due_at=ticket.sla_due_at,
+            now=now,
+        )
+        counts[state] += 1
+
+    return SlaSummaryResponse(
+        total=len(tickets),
+        overdue=counts["overdue"],
+        due_soon=counts["due_soon"],
+        on_track=counts["on_track"],
     )
 
 
@@ -401,8 +467,9 @@ def get_ticket(
         .where(Comment.ticket_id == ticket.id)
         .order_by(Comment.created_at, Comment.id)
     ).all()
+    now = utc_now()
     return TicketDetailResponse(
-        **TicketResponse.model_validate(ticket).model_dump(),
+        **_ticket_response(ticket, now).model_dump(),
         reporter=UserResponse.model_validate(ticket.reporter),
         comments=[CommentResponse.model_validate(comment) for comment in comments],
     )
@@ -424,7 +491,7 @@ def update_ticket(
     payload: TicketPatch,
     db: DbSession,
     current_user: CurrentUser,
-) -> Ticket:
+) -> TicketResponse:
     """Apply a partial update to an existing, accessible ticket."""
     ticket = _get_ticket_or_404(db, ticket_id)
     _ensure_ticket_access(ticket, current_user)
@@ -446,7 +513,7 @@ def update_ticket(
     db.add(ticket)
     db.commit()
     db.refresh(ticket)
-    return ticket
+    return _ticket_response(ticket, utc_now())
 
 
 @app.delete(

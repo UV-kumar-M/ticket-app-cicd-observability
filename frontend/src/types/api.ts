@@ -1,15 +1,17 @@
-/**
- * Types mirroring the Day 10 `ticket-api-persistence` schemas.
+﻿/**
+ * Types mirroring the ticket-api backend schemas.
  * JSON timestamps are ISO-8601 strings with an explicit UTC offset.
  */
 
-export type UserRole = 'requester' | 'agent'
+export type UserRole = 'employee' | 'agent'
 
 export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
 
 export type TicketPriority = 'low' | 'medium' | 'high' | 'critical'
 
-/** A user returned by `GET /users`. */
+export type SlaState = 'overdue' | 'due_soon' | 'on_track'
+
+/** A user returned by `/users` and `/auth/me`. */
 export interface User {
   id: number
   name: string
@@ -18,7 +20,19 @@ export interface User {
   created_at: string
 }
 
-/** A ticket returned by `GET /tickets` and the write endpoints. */
+/** OAuth2 bearer token response. */
+export interface TokenResponse {
+  access_token: string
+  token_type: 'bearer'
+}
+
+/** Login credentials submitted to the auth form. */
+export interface LoginCredentials {
+  email: string
+  password: string
+}
+
+/** A ticket returned by `/tickets` and the write endpoints. */
 export interface Ticket {
   id: number
   title: string
@@ -28,6 +42,17 @@ export interface Ticket {
   reporter_id: number
   created_at: string
   updated_at: string
+  sla_due_at: string
+  is_overdue: boolean
+  sla_state: SlaState
+}
+
+/** Role-scoped SLA summary counts. */
+export interface SlaSummary {
+  total: number
+  overdue: number
+  due_soon: number
+  on_track: number
 }
 
 /** A comment returned by the comment endpoints. */
@@ -63,7 +88,6 @@ export interface TicketCreateInput {
   description: string
   priority?: TicketPriority
   status?: TicketStatus
-  reporter_id: number
 }
 
 /** Request body for `PATCH /tickets/{id}` (only supplied fields change). */
@@ -76,7 +100,6 @@ export interface TicketUpdateInput {
 
 /** Request body for `POST /tickets/{id}/comments`. */
 export interface CommentCreateInput {
-  author_id: number
   body: string
 }
 

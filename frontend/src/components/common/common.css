@@ -216,3 +216,128 @@
     outline-color: #fca5a5;
   }
 }
+
+.sla-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.sla-badge--overdue {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sla-badge--due_soon {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sla-badge--on_track {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.sla-summary {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.sla-summary__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.sla-summary__header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sla-summary__subtitle {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.sla-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.sla-summary__item {
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--surface-muted);
+}
+
+.sla-summary__item dt {
+  margin-bottom: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sla-summary__item dd {
+  margin: 0;
+  color: var(--text-heading);
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.sla-summary__item--overdue dd { color: #b91c1c; }
+.sla-summary__item--due-soon dd { color: #b45309; }
+.sla-summary__item--on-track dd { color: #15803d; }
+
+.sla-summary__status {
+  margin-top: 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.sla-summary__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sla-badge--overdue {
+    background: #7f1d1d;
+    color: #fee2e2;
+  }
+
+  .sla-badge--due_soon {
+    background: #78350f;
+    color: #fef3c7;
+  }
+
+  .sla-badge--on_track {
+    background: #14532d;
+    color: #dcfce7;
+  }
+
+  .sla-summary__item--overdue dd { color: #fca5a5; }
+  .sla-summary__item--due-soon dd { color: #fcd34d; }
+  .sla-summary__item--on-track dd { color: #86efac; }
+}

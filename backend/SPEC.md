@@ -25,6 +25,7 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 | `priority` | `String(20)` | `NOT NULL`, Indexed, default `"medium"` | `low \| medium \| high \| critical` |
 | `reporter_id` | `Integer` | `FK -> users.id`, `NOT NULL`, Indexed | Derived from JWT `current_user.id` |
 | `created_at` | `DateTime(timezone=True)` | `NOT NULL` | UTC timestamp |
+| `sla_due_at` | `DateTime(timezone=True)` | `NOT NULL` | Calculated once at creation from `created_at` + `priority` using weekday-only business hours; never recalculated on update |
 | `updated_at` | `DateTime(timezone=True)` | `NOT NULL` | Updated on `PATCH` |
 
 ### 2.3 `comments`
@@ -53,6 +54,7 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 | `GET /users` | `401` | `403` | `403` | `200` |
 | `POST /tickets` | `401` | `201` (`403` if `status` is not `open`) | `201` (`403` if `status` is not `open`) | `201` (any initial `status`) |
 | `GET /tickets` | `401` | `200` (own only) | `200` (own only) | `200` (all) |
+| `GET /tickets/sla-summary` | `401` | `200` (own scope) | `200` (own scope) | `200` (all) |
 | `GET /tickets/{id}` | `401` | `200` | `403` | `200` |
 | `PATCH /tickets/{id}` | `401` | `200` (`403` if `status` changed) | `403` | `200` |
 | `DELETE /tickets/{id}` | `401` | `403` | `403` | `204` |
@@ -72,9 +74,10 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 - `GET /users` → `200 OK`: Query `limit` (1–100, default 10), `offset` (>= 0, default 0).
 
 ### Tickets (Authenticated; Role & Ownership Scoped)
-- `POST /tickets` → `201 Created`: Body `{ title, description, priority?, status? }`. `reporter_id` derived from JWT `current_user.id`. `status` defaults to `open`; employees may only create tickets with status `open` (any other initial status returns `403`), while agents may set any initial status.
-- `GET /tickets` → `200 OK`: Query `status?`, `priority?`, `limit` (1–100, default 10), `offset` (>= 0, default 0). `total` reflects role-scoped, filtered count before slicing.
-- `GET /tickets/{ticket_id}` → `200 OK`: Returns `TicketDetailResponse` (`reporter` + `comments` ordered by `created_at` asc).
+- `POST /tickets` → `201 Created`: Body `{ title, description, priority?, status? }`. `reporter_id` derived from JWT `current_user.id`. `status` defaults to `open`; employees may only create tickets with status `open` (any other initial status returns `403`), while agents may set any initial status. Sets `sla_due_at` once from `created_at` + `priority`.
+- `GET /tickets` → `200 OK`: Query `status?`, `priority?`, `limit` (1–100, default 10), `offset` (>= 0, default 0). `total` reflects role-scoped, filtered count before slicing. Each item includes `sla_due_at`, `is_overdue`, and `sla_state`.
+- `GET /tickets/sla-summary` → `200 OK`: Returns `{ total, overdue, due_soon, on_track }` for the caller's scope. Employees see only their own tickets; agents see all. Invariant: `total == overdue + due_soon + on_track`.
+- `GET /tickets/{ticket_id}` → `200 OK`: Returns `TicketDetailResponse` (`reporter` + `comments` ordered by `created_at` asc) including `sla_due_at`, `is_overdue`, and `sla_state`.
 - `PATCH /tickets/{ticket_id}` → `200 OK`: Partial update (`title`, `description`, `status`, `priority` via `exclude_unset=True`); refreshes `updated_at`.
 - `DELETE /tickets/{ticket_id}` → `204 No Content`: Deletes ticket and cascades comments.
 
@@ -99,6 +102,7 @@ Validation errors (`422`) include an `"errors"` array (`[{ "field", "message", "
 1. `uv run python -m alembic upgrade head` applies cleanly on an empty SQLite database.
 2. `uv run python -m app.seed` idempotently seeds Argon2id-hashed synthetic `employee` and `agent` users, tickets, and comments.
 3. `openapi.json` matches the live FastAPI routes and schemas.
-4. `uv run python -m pytest -v` passes all CRUD, pagination, filter, Problem Details, and positive/negative AuthZ matrix tests (`401`/`403`/`200`/`201`/`204`) against an isolated `tmp_path` test DB.
+4. `uv run python -m pytest -v` passes all CRUD, pagination, filter, Problem Details, SLA calculation/summary, and positive/negative AuthZ matrix tests (`401`/`403`/`200`/`201`/`204`) against an isolated `tmp_path` test DB.
 5. `uv run python -m ruff check .`, `uv run python -m bandit -r app`, and `uv run python -m pip_audit` pass with zero errors and zero open critical/high findings.
 6. `THREATS.md` documents 5 concrete security threats and their implemented mitigations.
+7. The Alembic migration adds `tickets.sla_due_at` as non-null and backfills existing rows from `created_at` + `priority` with the same weekday-only rule used at runtime.

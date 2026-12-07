@@ -1,10 +1,12 @@
-export interface AppHeaderProps {
+﻿export interface AppHeaderProps {
   countText: string
+  userLabel?: string | null
   onNewTicket: () => void
+  onLogout?: () => void
 }
 
 /** Sticky product header with the live ticket count and primary action. */
-export function AppHeader({ countText, onNewTicket }: AppHeaderProps) {
+export function AppHeader({ countText, userLabel, onNewTicket, onLogout }: AppHeaderProps) {
   return (
     <header className="app-header">
       <div className="app-header__inner">
@@ -19,13 +21,21 @@ export function AppHeader({ countText, onNewTicket }: AppHeaderProps) {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          className="button button--primary"
-          onClick={onNewTicket}
-        >
-          <span aria-hidden="true">+</span> New Ticket
-        </button>
+        <div className="app-header__actions">
+          {userLabel && <p className="app-header__user">{userLabel}</p>}
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={onNewTicket}
+          >
+            <span aria-hidden="true">+</span> New Ticket
+          </button>
+          {onLogout && (
+            <button type="button" className="button button--secondary" onClick={onLogout}>
+              Sign out
+            </button>
+          )}
+        </div>
       </div>
     </header>
   )

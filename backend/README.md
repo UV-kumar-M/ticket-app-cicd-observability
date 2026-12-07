@@ -19,6 +19,11 @@ The Ticket API lets employees and agents:
 - Create, list, filter, update, and delete support tickets according to their role.
 - Track a ticket's lifecycle (`open`, `in_progress`, `resolved`, `closed`) and priority
   (`low`, `medium`, `high`, `critical`).
+- Track SLA due dates computed once at creation from priority using weekday-only
+  business hours (`critical` 4h, `high` 8h, `medium` 24h, `low` 72h), exposed as
+  `sla_due_at`, `is_overdue`, and `sla_state` on ticket responses.
+- Read a role-scoped SLA summary (`total`, `overdue`, `due_soon`, `on_track`) from
+  `GET /tickets/sla-summary`.
 - Post and page through threaded comments on accessible tickets.
 - Consume consistent, machine-readable errors using
   [RFC 7807 / 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457).
@@ -37,6 +42,9 @@ Highlights:
 - **Pagination everywhere** — every list endpoint returns `items`, `total`, `limit`, and
   `offset`, with `total` computed before slicing.
 - **Server-side filtering** — tickets can be filtered by `status` and `priority`.
+- **SLA tracking** — due dates are stored per ticket, `is_overdue`/`sla_state` are
+  derived at response time, and the summary counts partition cleanly
+  (`total == overdue + due_soon + on_track`).
 - **Isolated tests** — integration and AuthZ matrix tests run against a disposable SQLite
   database under `tmp_path`, never touching `tickets.db`.
 - **Idempotent seed data** — synthetic users, tickets, and comments can be seeded safely
@@ -76,12 +84,14 @@ ticket-app-secure/
 │   ├── auth.py         # Argon2id hashing, JWT encode/decode, CurrentUser, AgentUser
 │   ├── exceptions.py   # Domain errors + RFC 7807 problem+json handlers
 │   ├── main.py         # FastAPI app, routes, CORS, exception handlers
+│   ├── sla.py          # Pure weekday-only SLA due-date and classification helpers
 │   └── seed.py         # Idempotent synthetic data seeder
 ├── alembic/
 │   ├── env.py          # Migration environment (batch mode for SQLite)
 │   └── versions/       # Versioned migration scripts
 ├── tests/
-│   └── test_api.py     # CRUD, pagination, Problem Details, AuthZ matrix, seed tests
+│   ├── test_api.py     # CRUD, pagination, Problem Details, AuthZ matrix, SLA, seed tests
+│   └── test_sla.py     # Pure SLA calculation/classification unit tests
 ├── alembic.ini         # Alembic configuration
 ├── openapi.json        # Exported OpenAPI 3.1 contract
 ├── pyproject.toml      # Project metadata and dependencies
@@ -157,6 +167,15 @@ uv run python -m alembic upgrade head
 
 This creates `tickets.db` if it does not exist.
 
+### SLA backfill
+
+The `add_sla_due_at_to_tickets` revision (`c4a1f0b7e2d9`) adds
+`tickets.sla_due_at` as a nullable `DateTime(timezone=True)`, backfills every existing
+row from its `created_at` + `priority` using the same weekday-only business-hour rule as
+the application, then alters the column to `NOT NULL`. Its downgrade drops the column.
+The backfill helper is intentionally self-contained so historical migrations keep
+working even if application code changes later.
+
 To create a new migration after changing ORM models:
 
 ```powershell
@@ -179,8 +198,9 @@ uv run python -m app.seed
 ```
 
 The seeder is **idempotent**: re-running it only creates missing records and prints how
-many of each entity were added. All seed emails use `@example.com`. Expected first-run
-output:
+many of each entity were added. All seed emails use `@example.com`. Each seeded ticket
+also receives `sla_due_at = calculate_sla_due_at(created_at, priority)`, so SLA badges and
+summaries work immediately after seeding. Expected first-run output:
 
 ```text
 Seed complete: 4 users, 8 tickets, and 6 comments created.
@@ -336,6 +356,7 @@ Unauthenticated requests to protected routes return `401` with
 | `GET` | `/users` | Agent | List users (paginated) | `200` |
 | `POST` | `/tickets` | Bearer | Create a ticket owned by the caller | `201` |
 | `GET` | `/tickets` | Bearer | List role-scoped tickets (paginated + filters) | `200` |
+| `GET` | `/tickets/sla-summary` | Bearer | Role-scoped SLA counts | `200` |
 | `GET` | `/tickets/{ticket_id}` | Bearer + access | Ticket with reporter and comments | `200` |
 | `PATCH` | `/tickets/{ticket_id}` | Bearer + access | Partial update (agent-only `status`) | `200` |
 | `DELETE` | `/tickets/{ticket_id}` | Agent | Delete a ticket and cascade comments | `204` |
@@ -362,13 +383,53 @@ curl.exe -X POST http://127.0.0.1:8000/tickets `
   "priority": "high",
   "reporter_id": 1,
   "created_at": "2026-12-04T10:00:00Z",
-  "updated_at": "2026-12-04T10:00:00Z"
+  "updated_at": "2026-12-04T10:00:00Z",
+  "sla_due_at": "2026-12-04T18:00:00Z",
+  "is_overdue": false,
+  "sla_state": "on_track"
 }
 ```
 
 - `title` is 3–120 characters; `description` is 1–2000 characters.
 - `priority` defaults to `medium`; `status` defaults to `open`.
 - Employees may not change `status` after creation; agents may.
+
+### SLA tracking
+
+`POST /tickets` records `sla_due_at` once from the creation time and priority:
+
+| Priority | Business hours | Notes |
+| --- | --- | --- |
+| `critical` | 4 | Hour targets counted only Monday–Friday (UTC) |
+| `high` | 8 | Saturday/Sunday are skipped entirely |
+| `medium` | 24 | A full weekday counts as 24 business hours |
+| `low` | 72 | Weekend starts roll forward to Monday 00:00 UTC |
+
+`GET /tickets`, `POST /tickets`, `PATCH /tickets/{id}`, and `GET /tickets/{id}` include
+`is_overdue` and `sla_state` derived at response time from one evaluation instant:
+
+- `overdue` — status is not `resolved`/`closed` and now is strictly later than
+  `sla_due_at`.
+- `due_soon` — active, not overdue, and `0 < sla_due_at - now <= 4 hours`.
+- `on_track` — everything else (including resolved/closed tickets).
+
+Fetch the role-scoped summary (employees see only their own tickets; agents see all):
+
+```powershell
+curl.exe http://127.0.0.1:8000/tickets/sla-summary `
+  -H "Authorization: Bearer <access_token>"
+```
+
+```json
+{
+  "total": 12,
+  "overdue": 2,
+  "due_soon": 1,
+  "on_track": 9
+}
+```
+
+`total` always equals `overdue + due_soon + on_track`.
 
 ### Pagination
 
@@ -518,6 +579,10 @@ The suite covers:
 - Tampered and expired JWTs returning `401`.
 - Pagination totals, `status`/`priority` filtering, nested comments, cascade delete,
   `404`/`409`/`422` Problem Details, migration smoke checks, and seed idempotency.
+- SLA unit coverage (`tests/test_sla.py`) for the 4/8/24/72 mapping, weekend rollover,
+  strict overdue boundary, inactive-status handling, and the four-hour due-soon window.
+- SLA API coverage for create/list/detail fields, resolved/closed behaviour, role-scoped
+  summary counts, partition invariants, and the migration backfill.
 
 `SECRET_KEY` is set inside `tests/test_api.py` **before** importing `app.main`, and
 `get_db` is overridden with a disposable SQLite engine under pytest's `tmp_path`. The

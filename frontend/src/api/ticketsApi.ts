@@ -1,9 +1,10 @@
-/** Typed operations for the `/tickets` and nested `/comments` endpoints. */
+﻿/** Typed operations for the `/tickets` and nested `/comments` endpoints. */
 import type {
   Comment,
   CommentCreateInput,
   CommentListResponse,
   PaginationParams,
+  SlaSummary,
   Ticket,
   TicketCreateInput,
   TicketDetail,
@@ -102,4 +103,9 @@ export function createComment(
     body: input,
     signal,
   })
+}
+
+/** `GET /tickets/sla-summary` for the current user's role scope. */
+export function getSlaSummary(signal?: AbortSignal): Promise<SlaSummary> {
+  return apiRequest<SlaSummary>('/tickets/sla-summary', { signal })
 }
