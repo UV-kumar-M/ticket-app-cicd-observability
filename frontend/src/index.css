@@ -1,0 +1,146 @@
+/* Global tokens and reset for the Support Desk application. */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --text: #273244;
+  --text-muted: #52606f;
+  --text-heading: #0f172a;
+  --border: #d8dfe9;
+  --border-strong: #94a3b8;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-bg: #1d4ed8;
+  --primary-bg-hover: #1e40af;
+  --primary-text: #ffffff;
+  --primary-soft: #e8efff;
+  --focus: #1d4ed8;
+  --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --danger-bg: #b91c1c;
+  --danger-bg-hover: #991b1b;
+  --danger-contrast: #ffffff;
+  --danger-soft: #fef2f2;
+  --danger-border: #fca5a5;
+  --overlay: rgba(15, 23, 42, 0.55);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 12px 30px -12px rgba(15, 23, 42, 0.28);
+
+  --sans: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  font: 16px/1.5 var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --bg: #0f1117;
+    --surface: #181c26;
+    --surface-muted: #1d2230;
+    --text: #d5dbe7;
+    --text-muted: #a8b2c4;
+    --text-heading: #f4f7fc;
+    --border: #2c3444;
+    --border-strong: #5a6780;
+    --primary: #9cc0ff;
+    --primary-hover: #b9d3ff;
+    --primary-bg: #2a5fe8;
+    --primary-bg-hover: #2457d6;
+    --primary-text: #ffffff;
+    --primary-soft: #1a2642;
+    --focus: #93b8ff;
+    --danger: #fca5a5;
+    --danger-hover: #fecaca;
+    --danger-bg: #b91c1c;
+    --danger-bg-hover: #991b1b;
+    --danger-contrast: #ffffff;
+    --danger-soft: #2a1414;
+    --danger-border: #7f1d1d;
+    --overlay: rgba(2, 6, 23, 0.72);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--text-heading);
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 0.18em;
+}
+
+a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Visually hidden but available to assistive technology. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

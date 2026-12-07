@@ -1,0 +1,104 @@
+# SPEC.md — Secure Ticket API (Day 12)
+
+## 1. Purpose
+Provide a persistent, authenticated, role-based REST API for creating and managing support tickets, tracking reporters, and posting threaded comments. The service enforces Argon2id password hashing, stateless HS256 JWT bearer authentication, `employee`/`agent` role-based access control (RBAC), pagination, server-side filtering, and RFC 7807/9457 Problem Details error responses.
+
+## 2. Database Schema (SQLAlchemy 2.0 + Alembic)
+
+### 2.1 `users`
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `Integer` | Primary Key | Auto-increment |
+| `name` | `String(100)` | `NOT NULL` | Min length 2 |
+| `email` | `String(255)` | `UNIQUE`, `NOT NULL`, Indexed | Normalized to lowercase |
+| `password_hash` | `String(200)` | `NOT NULL` | Argon2id hash (`pwdlib`), never returned in API |
+| `role` | `String(20)` | `NOT NULL`, default `"employee"` | `employee \| agent` |
+| `created_at` | `DateTime(timezone=True)` | `NOT NULL` | UTC timestamp |
+
+### 2.2 `tickets`
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `Integer` | Primary Key | Auto-increment |
+| `title` | `String(120)` | `NOT NULL` | Min length 3 |
+| `description` | `String(2000)` | `NOT NULL` | Min length 1 |
+| `status` | `String(20)` | `NOT NULL`, Indexed, default `"open"` | `open \| in_progress \| resolved \| closed` |
+| `priority` | `String(20)` | `NOT NULL`, Indexed, default `"medium"` | `low \| medium \| high \| critical` |
+| `reporter_id` | `Integer` | `FK -> users.id`, `NOT NULL`, Indexed | Derived from JWT `current_user.id` |
+| `created_at` | `DateTime(timezone=True)` | `NOT NULL` | UTC timestamp |
+| `updated_at` | `DateTime(timezone=True)` | `NOT NULL` | Updated on `PATCH` |
+
+### 2.3 `comments`
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `Integer` | Primary Key | Auto-increment |
+| `ticket_id` | `Integer` | `FK -> tickets.id (ON DELETE CASCADE)`, `NOT NULL`, Indexed | Parent ticket |
+| `author_id` | `Integer` | `FK -> users.id`, `NOT NULL` | Derived from JWT `current_user.id` |
+| `body` | `String(1000)` | `NOT NULL` | Min length 1 |
+| `created_at` | `DateTime(timezone=True)` | `NOT NULL` | UTC timestamp |
+
+## 3. Authentication & JWT Contract
+- **Password Hashing:** `pwdlib.PasswordHash.recommended()` (Argon2id with per-password random salt). Plaintext passwords are never stored, logged, or returned.
+- **Token Signing:** `PyJWT` (`HS256`) using `SECRET_KEY` loaded from `.env` / environment variables via `pydantic-settings` (`SecretStr`).
+- **Token Claims:** `sub` (stringified `user.id`), `role` (`employee | agent`), `iat` (UTC epoch), `exp` (UTC epoch, default `iat + 30 min`).
+- **Anti-Enumeration Login Errors:** `POST /auth/token` returns `401 Unauthorized` with `WWW-Authenticate: Bearer` and a generic detail (`"Incorrect email or password."`) regardless of whether the email exists or the password is wrong.
+
+## 4. Authorization Matrix (RBAC)
+| Endpoint | Unauthenticated | `employee` (own ticket) | `employee` (other's ticket) | `agent` |
+| --- | --- | --- | --- | --- |
+| `GET /health` | `200` | `200` | `200` | `200` |
+| `POST /auth/register` | `201` (forces `employee`) | `201` | `201` | `201` |
+| `POST /auth/token` | `200` / `401` | `200` / `401` | `200` / `401` | `200` / `401` |
+| `GET /auth/me` | `401` | `200` | `200` | `200` |
+| `POST /users` | `401` | `403` | `403` | `201` |
+| `GET /users` | `401` | `403` | `403` | `200` |
+| `POST /tickets` | `401` | `201` (`403` if `status` is not `open`) | `201` (`403` if `status` is not `open`) | `201` (any initial `status`) |
+| `GET /tickets` | `401` | `200` (own only) | `200` (own only) | `200` (all) |
+| `GET /tickets/{id}` | `401` | `200` | `403` | `200` |
+| `PATCH /tickets/{id}` | `401` | `200` (`403` if `status` changed) | `403` | `200` |
+| `DELETE /tickets/{id}` | `401` | `403` | `403` | `204` |
+| `POST /tickets/{id}/comments` | `401` | `201` | `403` | `201` |
+| `GET /tickets/{id}/comments` | `401` | `200` | `403` | `200` |
+
+## 5. API Endpoints
+
+### Health & Auth
+- `GET /health` → `200 OK` `{ "status": "ok" }`
+- `POST /auth/register` → `201 Created`: Body `{ name, email, password }` (`password` 8–128 chars). Forces `role = "employee"`. Returns `UserResponse`. `409 Conflict` on duplicate email; `422` on invalid input.
+- `POST /auth/token` → `200 OK`: Form (`OAuth2PasswordRequestForm`): `username` (email), `password`. Returns `{ access_token, token_type: "bearer" }`.
+- `GET /auth/me` → `200 OK`: Returns `UserResponse` for authenticated user.
+
+### Users (Agent-Only)
+- `POST /users` → `201 Created`: Body `{ name, email, password, role? }`.
+- `GET /users` → `200 OK`: Query `limit` (1–100, default 10), `offset` (>= 0, default 0).
+
+### Tickets (Authenticated; Role & Ownership Scoped)
+- `POST /tickets` → `201 Created`: Body `{ title, description, priority?, status? }`. `reporter_id` derived from JWT `current_user.id`. `status` defaults to `open`; employees may only create tickets with status `open` (any other initial status returns `403`), while agents may set any initial status.
+- `GET /tickets` → `200 OK`: Query `status?`, `priority?`, `limit` (1–100, default 10), `offset` (>= 0, default 0). `total` reflects role-scoped, filtered count before slicing.
+- `GET /tickets/{ticket_id}` → `200 OK`: Returns `TicketDetailResponse` (`reporter` + `comments` ordered by `created_at` asc).
+- `PATCH /tickets/{ticket_id}` → `200 OK`: Partial update (`title`, `description`, `status`, `priority` via `exclude_unset=True`); refreshes `updated_at`.
+- `DELETE /tickets/{ticket_id}` → `204 No Content`: Deletes ticket and cascades comments.
+
+### Comments (Authenticated; Role & Ownership Scoped)
+- `POST /tickets/{ticket_id}/comments` → `201 Created`: Body `{ body }`. `author_id` derived from JWT `current_user.id`.
+- `GET /tickets/{ticket_id}/comments` → `200 OK`: Query `limit`, `offset`. Ordered by `created_at` asc.
+
+## 6. Error Format (RFC 7807 / 9457)
+All `401`, `403`, `404`, `409`, `422`, and `500` error responses return `Content-Type: application/problem+json` (and `401` responses include `WWW-Authenticate: Bearer`):
+```json
+{
+  "type": "https://example.com/problems/forbidden",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "Not authorized to access another user's ticket.",
+  "instance": "/tickets/2"
+}
+```
+Validation errors (`422`) include an `"errors"` array (`[{ "field", "message", "type" }]`). Unhandled `500` errors return a generic Problem Details body without stack traces.
+
+## 7. Acceptance Criteria
+1. `uv run python -m alembic upgrade head` applies cleanly on an empty SQLite database.
+2. `uv run python -m app.seed` idempotently seeds Argon2id-hashed synthetic `employee` and `agent` users, tickets, and comments.
+3. `openapi.json` matches the live FastAPI routes and schemas.
+4. `uv run python -m pytest -v` passes all CRUD, pagination, filter, Problem Details, and positive/negative AuthZ matrix tests (`401`/`403`/`200`/`201`/`204`) against an isolated `tmp_path` test DB.
+5. `uv run python -m ruff check .`, `uv run python -m bandit -r app`, and `uv run python -m pip_audit` pass with zero errors and zero open critical/high findings.
+6. `THREATS.md` documents 5 concrete security threats and their implemented mitigations.
