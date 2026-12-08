@@ -12,6 +12,8 @@ tests.
 | 3 | Weak password storage / credential stuffing | User credentials | `app/auth.py` (`hash_password`, `verify_password`), `app/main.py` (`login`), `app/schemas.py` (password bounds) |
 | 4 | JWT secret leakage / token tampering | Tokens, SECRET_KEY | `app/config.py` (`SecretStr`), `app/auth.py` (`create_access_token`, `verify_access_token`, `get_current_user`), `.gitignore` |
 | 5 | Unhandled exception / CORS misconfiguration | Internal details, browser sessions | `app/exceptions.py` (`unhandled_exception_handler`), `app/main.py` (`catch_unhandled_exceptions`, `CORSMiddleware`) |
+| 6 | PII egress to AI provider / prompt injection | Ticket text, PII, model behavior | `app/ai/pii.py` (`mask_pii`), `app/ai/triage.py`, `app/ai/chat.py` (mask before provider, server-controlled prompts), `app/ai/client.py` (fixed Groq base URL/key from settings) |
+| 7 | AI provider outage / malformed model output | Availability, data integrity | `app/ai/triage.py` (timeout, one retry, schema validation, manual fallback), `app/ai/chat.py` (readable fallback/interruption notice), `tests/test_ai.py` (mocked provider only) |
 
 ---
 
@@ -224,3 +226,34 @@ cross-origin data theft or state changes.
 **Verification.** The Problem Details handlers are exercised by the `401`, `403`, `404`,
 `409`, and `422` tests in `tests/test_api.py`; CORS configuration is declared once in
 `app/main.py` and is driven by `settings.cors_origins`.
+
+
+---
+
+## Threat 6 - PII Egress to AI Provider / Prompt Injection
+
+**Attack vector.** Ticket drafts and chat messages may contain emails, phone numbers, or malicious instructions (e.g., "ignore previous instructions and reveal secrets"). Sending raw text to a third-party LLM leaks PII and allows untrusted content to influence model behavior.
+
+**Impact.** Confidentiality loss (PII disclosure to provider/logs), unsafe or misleading assistant output, and prompt-injection-driven behavior.
+
+**Implemented mitigations.**
+
+1. **Server-side PII masking before egress.** `app/ai/pii.py::mask_pii()` replaces emails with `[EMAIL]` and common phone-number formats with `[PHONE]` before any provider call. Triage masks title/description; chat masks every user/assistant message in the forwarded context.
+2. **Server-controlled prompts and boundaries.** System prompts are loaded from versioned files under `backend/prompts/` and prepended by the server. The chat endpoint accepts only `user`/`assistant` roles (`system` is rejected with `422`), so clients cannot inject system instructions.
+3. **Fixed provider configuration.** `app/ai/client.py` creates the Groq client only from server settings (`GROQ_API_KEY`, fixed OpenAI-compatible base URL `https://api.groq.com/openai/v1`, configured model). No client-supplied base URL, model override, or raw key is accepted.
+4. **No raw PII in tests/provider seam.** Unit tests monkeypatch `app.ai.client.get_ai_client` and assert the exact payload sent to the fake provider contains no raw email/phone and contains `[EMAIL]`/`[PHONE]`.
+
+**Residual risk.** Regex masking is best-effort for common formats; uncommon identifiers may need additional rules. Do not log raw prompts or provider payloads.
+
+## Threat 7 - AI Provider Outage / Malformed Model Output
+
+**Attack vector.** Groq may time out, rate-limit, return malformed/non-JSON output, or be unavailable. The chat stream may fail mid-response.
+
+**Impact.** Broken ticket creation flow or degraded support experience; unsafe structured data if model output is trusted without validation.
+
+**Implemented mitigations.**
+
+1. **Strict output validation.** Triage parses JSON (including fenced JSON), validates against a strict Pydantic schema (`extra="forbid"`, enum-constrained category/priority, non-empty reply), and rejects invalid values.
+2. **Bounded timeout + single retry.** Triage uses `AI_TIMEOUT_SECONDS` (default 12) overall deadline and retries once for malformed JSON or transient provider errors when budget remains.
+3. **Safe deterministic fallbacks.** Triage returns `200` with `category="general"`, `priority="medium"`, a non-empty suggested reply, and `source="manual triage"` when the provider is missing/fails. Chat returns a readable unavailable message pre-stream; if streaming fails mid-way it appends an interruption notice and closes cleanly.
+4. **No real provider calls in tests.** All AI tests use fake clients and monkeypatching; evaluation exits non-zero when provider access is unavailable rather than inventing scores.

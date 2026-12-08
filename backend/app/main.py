@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ai.router import router as ai_router
 from app.auth import (
     AgentUser,
     CurrentUser,
@@ -82,8 +83,10 @@ app = FastAPI(
         {"name": "Users", "description": "Support ticket requesters and agents."},
         {"name": "Tickets", "description": "Support tickets and their lifecycle."},
         {"name": "Comments", "description": "Threaded comments on tickets."},
+        {"name": "AI", "description": "AI triage and support assistant."},
     ],
 )
+app.include_router(ai_router)
 
 app.add_exception_handler(UserNotFoundError, user_not_found_handler)
 app.add_exception_handler(DuplicateEmailError, duplicate_email_handler)
@@ -163,6 +166,8 @@ def _ticket_response(ticket: Ticket, now: datetime) -> TicketResponse:
         description=ticket.description,
         status=ticket.status,
         priority=ticket.priority,
+        category=ticket.category,
+        suggested_reply=ticket.suggested_reply,
         reporter_id=ticket.reporter_id,
         created_at=ticket.created_at,
         updated_at=ticket.updated_at,
@@ -345,11 +350,34 @@ def create_ticket(
         )
 
     now = utc_now()
+    has_ai = any(
+        value is not None
+        for value in (payload.ai_category, payload.ai_priority, payload.triage_source)
+    )
+    triage_source = payload.triage_source
+    if triage_source is None and has_ai:
+        triage_source = "ai"
+
     ticket = Ticket(
         title=payload.title,
         description=payload.description,
         status=payload.status.value,
         priority=payload.priority.value,
+        category=payload.category.value,
+        suggested_reply=payload.suggested_reply,
+        ai_category=payload.ai_category.value if payload.ai_category else None,
+        ai_priority=payload.ai_priority.value if payload.ai_priority else None,
+        final_category=(payload.category.value if has_ai else None),
+        final_priority=(payload.priority.value if has_ai else None),
+        overridden=(
+            (
+                payload.category.value != (payload.ai_category.value if payload.ai_category else None)
+                or payload.priority.value != (payload.ai_priority.value if payload.ai_priority else None)
+            )
+            if has_ai
+            else None
+        ),
+        triage_source=(triage_source.value if hasattr(triage_source, "value") else triage_source),
         reporter_id=current_user.id,
         created_at=now,
         sla_due_at=calculate_sla_due_at(now, payload.priority.value),

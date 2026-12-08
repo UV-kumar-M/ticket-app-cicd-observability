@@ -12,6 +12,98 @@
     }
   ],
   "paths": {
+    "/ai/triage": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "summary": "Suggest ticket triage",
+        "description": "Returns an AI triage suggestion or a safe manual-triage fallback. PII is masked before any external provider call.",
+        "operationId": "triage_ticket_ai_triage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/ai/chat": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "summary": "Stream support assistant response",
+        "description": "Streams an assistant response as plain text. PII is masked before any external provider call.",
+        "operationId": "chat_ai_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -781,6 +873,50 @@
         ],
         "title": "Body_login_auth_token_post"
       },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "description": "A single chat turn; system turns are server-owned and rejected."
+      },
+      "ChatRequest": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "title": "ChatRequest",
+        "description": "Conversation context sent to the support assistant."
+      },
       "CommentCreate": {
         "properties": {
           "body": {
@@ -931,6 +1067,19 @@
         "title": "SlaSummaryResponse",
         "description": "Point-in-time SLA counts for the caller's ticket scope."
       },
+      "TicketCategory": {
+        "type": "string",
+        "enum": [
+          "general",
+          "it",
+          "access",
+          "billing",
+          "hr",
+          "facilities"
+        ],
+        "title": "TicketCategory",
+        "description": "Stored ticket category; includes the manual-triage fallback bucket."
+      },
       "TicketCreate": {
         "properties": {
           "title": {
@@ -958,6 +1107,52 @@
           "status": {
             "$ref": "#/components/schemas/TicketStatus",
             "default": "open"
+          },
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory",
+            "default": "general"
+          },
+          "suggested_reply": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reply"
+          },
+          "ai_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ai_priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketPriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "triage_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TriageSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -987,6 +1182,20 @@
           },
           "priority": {
             "$ref": "#/components/schemas/TicketPriority"
+          },
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "suggested_reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reply"
           },
           "reporter_id": {
             "type": "integer",
@@ -1039,6 +1248,7 @@
           "description",
           "status",
           "priority",
+          "category",
           "reporter_id",
           "created_at",
           "updated_at",
@@ -1135,6 +1345,28 @@
                 "type": "null"
               }
             ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggested_reply": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reply"
           }
         },
         "type": "object",
@@ -1171,6 +1403,20 @@
           },
           "priority": {
             "$ref": "#/components/schemas/TicketPriority"
+          },
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "suggested_reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reply"
           },
           "reporter_id": {
             "type": "integer",
@@ -1212,6 +1458,7 @@
           "description",
           "status",
           "priority",
+          "category",
           "reporter_id",
           "created_at",
           "updated_at",
@@ -1252,6 +1499,66 @@
         ],
         "title": "TokenResponse",
         "description": "Bearer token response for successful authentication."
+      },
+      "TriageRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "TriageRequest",
+        "description": "Draft ticket content submitted for an AI triage suggestion."
+      },
+      "TriageResponse": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TicketPriority"
+          },
+          "suggested_reply": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Suggested Reply"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TriageSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "priority",
+          "suggested_reply",
+          "source"
+        ],
+        "title": "TriageResponse",
+        "description": "Triage suggestion returned to the client, including fallbacks."
+      },
+      "TriageSource": {
+        "type": "string",
+        "enum": [
+          "ai",
+          "manual triage"
+        ],
+        "title": "TriageSource",
+        "description": "Origin of a triage suggestion."
       },
       "UserCreate": {
         "properties": {
@@ -1480,6 +1787,10 @@
     {
       "name": "Comments",
       "description": "Threaded comments on tickets."
+    },
+    {
+      "name": "AI",
+      "description": "AI triage and support assistant."
     }
   ]
 }

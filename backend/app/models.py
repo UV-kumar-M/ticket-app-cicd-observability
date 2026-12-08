@@ -54,6 +54,20 @@ class Ticket(Base):
     priority: Mapped[str] = mapped_column(
         String(20), nullable=False, default="medium", index=True
     )
+    category: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="general",
+        server_default="general",
+        index=True,
+    )
+    suggested_reply: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    ai_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ai_priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    final_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    final_priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    overridden: Mapped[bool | None] = mapped_column(nullable=True)
+    triage_source: Mapped[str | None] = mapped_column(String(30), nullable=True)
     reporter_id: Mapped[int] = mapped_column(
         ForeignKey("users.id"), nullable=False, index=True
     )

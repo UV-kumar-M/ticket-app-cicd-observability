@@ -54,6 +54,34 @@ class TicketPriority(str, Enum):
     CRITICAL = "critical"
 
 
+class TicketCategory(str, Enum):
+    """Stored ticket category; includes the manual-triage fallback bucket."""
+
+    GENERAL = "general"
+    IT = "it"
+    ACCESS = "access"
+    BILLING = "billing"
+    HR = "hr"
+    FACILITIES = "facilities"
+
+
+class TriageCategory(str, Enum):
+    """AI-suggested category; excludes the fallback bucket."""
+
+    IT = "it"
+    ACCESS = "access"
+    BILLING = "billing"
+    HR = "hr"
+    FACILITIES = "facilities"
+
+
+class TriageSource(str, Enum):
+    """Origin of a triage suggestion."""
+
+    AI = "ai"
+    MANUAL_TRIAGE = "manual triage"
+
+
 class HealthResponse(BaseModel):
     """Liveness response returned by ``GET /health``."""
 
@@ -141,6 +169,11 @@ class TicketCreate(BaseModel):
     ]
     priority: TicketPriority = TicketPriority.MEDIUM
     status: TicketStatus = TicketStatus.OPEN
+    category: TicketCategory = TicketCategory.GENERAL
+    suggested_reply: Annotated[str | None, Field(max_length=2000)] = None
+    ai_category: TicketCategory | None = None
+    ai_priority: TicketPriority | None = None
+    triage_source: TriageSource | None = None
 
 
 class TicketPatch(BaseModel):
@@ -150,6 +183,8 @@ class TicketPatch(BaseModel):
     description: Annotated[str | None, Field(min_length=1, max_length=2000)] = None
     status: TicketStatus | None = None
     priority: TicketPriority | None = None
+    category: TicketCategory | None = None
+    suggested_reply: Annotated[str | None, Field(max_length=2000)] = None
 
     @model_validator(mode="after")
     def reject_explicit_nulls(self) -> TicketPatch:
@@ -170,6 +205,8 @@ class TicketResponse(BaseModel):
     description: str
     status: TicketStatus
     priority: TicketPriority
+    category: TicketCategory
+    suggested_reply: str | None = None
     reporter_id: int
     created_at: UTCDatetime
     updated_at: UTCDatetime
@@ -231,3 +268,44 @@ class SlaSummaryResponse(BaseModel):
 
 class CommentListResponse(PaginatedResponse[CommentResponse]):
     """Paginated comments."""
+
+
+class TriageRequest(BaseModel):
+    """Draft ticket content submitted for an AI triage suggestion."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: Annotated[str, Field(min_length=3, max_length=120)]
+    description: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class TriageLLMOutput(BaseModel):
+    """Strict provider-facing triage schema; extra keys are rejected."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    category: TriageCategory
+    priority: TicketPriority
+    suggested_reply: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class TriageResponse(BaseModel):
+    """Triage suggestion returned to the client, including fallbacks."""
+
+    category: TicketCategory
+    priority: TicketPriority
+    suggested_reply: Annotated[str, Field(min_length=1, max_length=2000)]
+    source: TriageSource
+
+
+class ChatMessage(BaseModel):
+    """A single chat turn; system turns are server-owned and rejected."""
+
+    role: Literal["user", "assistant"]
+    content: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class ChatRequest(BaseModel):
+    """Conversation context sent to the support assistant."""
+
+    messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=20)]

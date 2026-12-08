@@ -611,6 +611,27 @@ code and tests.
 
 ---
 
+
+## AI Triage and Support Assistant
+
+The backend exposes two authenticated AI endpoints:
+
+- `POST /ai/triage` - accepts `{title, description}` and returns structured `{category, priority, suggested_reply, source}`. Emails/phone numbers are masked server-side before provider calls. On provider failure/timeout/malformed output/missing key, it returns a safe manual-triage fallback (`category="general"`, `priority="medium"`, non-empty reply, `source="manual triage"`).
+- `POST /ai/chat` - accepts `{messages:[{role:"user"|"assistant", content}]}` and streams plain-text assistant deltas (`text/plain; charset=utf-8`). Client-supplied `system` messages are rejected. PII is masked before provider calls. Provider failures return a readable fallback/interruption notice.
+
+Example (PowerShell):
+
+```powershell
+$token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/auth/token -Body @{ username = 'grace@example.com'; password = '<seed password>' }).access_token
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ai/triage -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body '{"title":"VPN issue","description":"Cannot connect from home"}'
+```
+
+Offline evaluation (requires configured provider access; exits non-zero when unavailable):
+
+```powershell
+uv run python -m eval.run_eval
+```
+
 ## OpenAPI Contract
 
 The live schema is served at `/openapi.json`, with interactive docs at `/docs` and

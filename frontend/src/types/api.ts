@@ -9,6 +9,12 @@ export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
 
 export type TicketPriority = 'low' | 'medium' | 'high' | 'critical'
 
+export type TicketCategory = 'general' | 'it' | 'access' | 'billing' | 'hr' | 'facilities'
+
+export type TriageCategory = Exclude<TicketCategory, 'general'>
+
+export type TriageSource = 'ai' | 'manual triage'
+
 export type SlaState = 'overdue' | 'due_soon' | 'on_track'
 
 /** A user returned by `/users` and `/auth/me`. */
@@ -39,6 +45,8 @@ export interface Ticket {
   description: string
   status: TicketStatus
   priority: TicketPriority
+  category: TicketCategory
+  suggested_reply: string | null
   reporter_id: number
   created_at: string
   updated_at: string
@@ -88,6 +96,11 @@ export interface TicketCreateInput {
   description: string
   priority?: TicketPriority
   status?: TicketStatus
+  category?: TicketCategory
+  suggested_reply?: string | null
+  ai_category?: TicketCategory | null
+  ai_priority?: TicketPriority | null
+  triage_source?: TriageSource | null
 }
 
 /** Request body for `PATCH /tickets/{id}` (only supplied fields change). */
@@ -115,6 +128,31 @@ export interface TicketFilters {
 export interface PaginationParams {
   limit?: number
   offset?: number
+}
+
+/** Request body for `POST /ai/triage`. */
+export interface TriageRequest {
+  title: string
+  description: string
+}
+
+/** Response from `POST /ai/triage`. */
+export interface TriageSuggestion {
+  category: TicketCategory
+  priority: TicketPriority
+  suggested_reply: string
+  source: TriageSource
+}
+
+/** Chat message sent to /ai/chat. */
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/** Request body for `POST /ai/chat`. */
+export interface ChatRequest {
+  messages: ChatMessage[]
 }
 
 /** One field-level failure from a `422 Validation Error` response. */

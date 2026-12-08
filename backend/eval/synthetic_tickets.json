@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "title": "VPN login fails after password reset",
+    "description": "I cannot sign in to VPN since resetting my password. The MFA prompt never arrives. Contact me at ada.vpn@example.com.",
+    "expected_category": "access"
+  },
+  {
+    "id": 2,
+    "title": "Need permission to finance shared drive",
+    "description": "My manager approved access but I still get access denied on the finance folder.",
+    "expected_category": "access"
+  },
+  {
+    "id": 3,
+    "title": "Laptop screen flickers after update",
+    "description": "After the latest Windows update my laptop screen flickers and goes black for a few seconds.",
+    "expected_category": "it"
+  },
+  {
+    "id": 4,
+    "title": "Outlook crashes when opening calendar",
+    "description": "Outlook closes immediately when I click Calendar. Restarting did not help.",
+    "expected_category": "it"
+  },
+  {
+    "id": 5,
+    "title": "Invoice charged twice this month",
+    "description": "Our March invoice was charged twice. Please refund the duplicate payment.",
+    "expected_category": "billing"
+  },
+  {
+    "id": 6,
+    "title": "Update billing card for subscription",
+    "description": "I need to change the credit card on file before the next renewal.",
+    "expected_category": "billing"
+  },
+  {
+    "id": 7,
+    "title": "Question about parental leave policy",
+    "description": "I am planning parental leave next quarter and need to understand the policy and forms.",
+    "expected_category": "hr"
+  },
+  {
+    "id": 8,
+    "title": "Benefits enrollment correction",
+    "description": "My dental coverage is missing from benefits enrollment. Can HR fix this?",
+    "expected_category": "hr"
+  },
+  {
+    "id": 9,
+    "title": "Conference room projector not working",
+    "description": "The projector in conference room B will not power on for our meeting.",
+    "expected_category": "facilities"
+  },
+  {
+    "id": 10,
+    "title": "Air conditioning is broken on 3rd floor",
+    "description": "The 3rd floor is very hot and the AC unit is making a loud noise.",
+    "expected_category": "facilities"
+  },
+  {
+    "id": 11,
+    "title": "Account locked after too many attempts",
+    "description": "I entered the wrong password too many times and now my account is locked. Please help.",
+    "expected_category": "access"
+  },
+  {
+    "id": 12,
+    "title": "Cannot connect to office Wi-Fi",
+    "description": "My laptop sees the office Wi-Fi but cannot connect. Other networks work.",
+    "expected_category": "it"
+  },
+  {
+    "id": 13,
+    "title": "Refund request for cancelled plan",
+    "description": "We cancelled our plan last week but were still billed. We need a refund.",
+    "expected_category": "billing"
+  },
+  {
+    "id": 14,
+    "title": "Onboarding paperwork status",
+    "description": "I submitted onboarding paperwork two days ago and want to confirm HR received it.",
+    "expected_category": "hr"
+  },
+  {
+    "id": 15,
+    "title": "Badge reader broken at entrance",
+    "description": "The badge reader at the north entrance does not recognize cards.",
+    "expected_category": "facilities"
+  },
+  {
+    "id": 16,
+    "title": "MFA device lost",
+    "description": "I lost my phone and cannot complete MFA. My number was +1 (555) 010-9988.",
+    "expected_category": "access"
+  },
+  {
+    "id": 17,
+    "title": "Printer jams on every page",
+    "description": "The shared printer near desk 42 jams every time we print.",
+    "expected_category": "it"
+  },
+  {
+    "id": 18,
+    "title": "Incorrect tax form details",
+    "description": "My tax form has the wrong address. HR needs to update it.",
+    "expected_category": "hr"
+  },
+  {
+    "id": 19,
+    "title": "Need copy of last invoice",
+    "description": "Please send a copy of our last invoice for accounting records.",
+    "expected_category": "billing"
+  },
+  {
+    "id": 20,
+    "title": "Kitchen leak causing slip hazard",
+    "description": "There is water leaking under the kitchen sink and the floor is slippery.",
+    "expected_category": "facilities"
+  }
+]

@@ -1,9 +1,11 @@
-﻿import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createTicket } from '../../api/ticketsApi'
 import { isApiError } from '../../api/client'
-import type { Ticket, TicketCreateInput, TicketPriority } from '../../types/api'
+import type { Ticket, TicketCategory, TicketCreateInput, TicketPriority } from '../../types/api'
 import { ErrorBanner } from '../common/ErrorBanner'
+import { TriageSuggestionPanel } from '../ai/TriageSuggestionPanel'
+import { useTriageSuggestion } from '../../hooks/useTriageSuggestion'
 
 const PRIORITY_OPTIONS: ReadonlyArray<{ value: TicketPriority; label: string }> = [
   { value: 'low', label: 'Low' },
@@ -12,7 +14,16 @@ const PRIORITY_OPTIONS: ReadonlyArray<{ value: TicketPriority; label: string }> 
   { value: 'critical', label: 'Critical' },
 ]
 
-const FIELD_NAMES = ['title', 'description', 'priority'] as const
+const CATEGORY_OPTIONS: ReadonlyArray<{ value: TicketCategory; label: string }> = [
+  { value: 'general', label: 'General' },
+  { value: 'it', label: 'IT' },
+  { value: 'access', label: 'Access' },
+  { value: 'billing', label: 'Billing' },
+  { value: 'hr', label: 'HR' },
+  { value: 'facilities', label: 'Facilities' },
+]
+
+const FIELD_NAMES = ['title', 'description', 'priority', 'category', 'suggested_reply'] as const
 
 type FieldName = (typeof FIELD_NAMES)[number]
 type FieldErrors = Partial<Record<FieldName, string>>
@@ -26,12 +37,16 @@ interface FormState {
   title: string
   description: string
   priority: TicketPriority
+  category: TicketCategory
+  suggestedReply: string
 }
 
 const INITIAL_STATE: FormState = {
   title: '',
   description: '',
   priority: 'medium',
+  category: 'general',
+  suggestedReply: '',
 }
 
 function validate(values: FormState): FieldErrors {
@@ -53,6 +68,12 @@ function validate(values: FormState): FieldErrors {
   if (!PRIORITY_OPTIONS.some((option) => option.value === values.priority)) {
     errors.priority = 'Priority is required.'
   }
+  if (!CATEGORY_OPTIONS.some((option) => option.value === values.category)) {
+    errors.category = 'Category is required.'
+  }
+  if (values.suggestedReply.length > 2000) {
+    errors.suggested_reply = 'Suggested reply must be 2000 characters or fewer.'
+  }
   return errors
 }
 
@@ -71,15 +92,20 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
   const titleId = `${uid}-title`
   const descriptionId = `${uid}-description`
   const priorityId = `${uid}-priority`
+  const categoryId = `${uid}-category`
+  const suggestedReplyId = `${uid}-suggested-reply`
   const titleErrorId = `${uid}-title-error`
   const descriptionErrorId = `${uid}-description-error`
   const priorityErrorId = `${uid}-priority-error`
+  const categoryErrorId = `${uid}-category-error`
+  const suggestedReplyErrorId = `${uid}-suggested-reply-error`
 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [values, setValues] = useState<FormState>(INITIAL_STATE)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const triage = useTriageSuggestion()
 
   const hasClientErrors = useMemo(
     () => Object.keys(fieldErrors).length > 0,
@@ -110,9 +136,10 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setValues((prev) => ({ ...prev, [key]: value }))
     setFieldErrors((prev) => {
-      if (!prev[key]) return prev
+      const mapped = key === 'suggestedReply' ? 'suggested_reply' : key
+      if (!prev[mapped as FieldName]) return prev
       const next = { ...prev }
-      delete next[key]
+      delete next[mapped as FieldName]
       return next
     })
     setSubmitError(null)
@@ -121,6 +148,16 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
   function handleBlur() {
     setFieldErrors(validate(values))
   }
+
+  async function handleSuggest() {
+    const errors = validate(values)
+    setFieldErrors(errors)
+    if (errors.title || errors.description) return
+    await triage.suggest({ title: values.title.trim(), description: values.description.trim() })
+  }
+
+  // Do not auto-overwrite user edits; user applies suggestion explicitly.
+  const lastAppliedRef = useRef<string | null>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -136,6 +173,13 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
       title: values.title.trim(),
       description: values.description.trim(),
       priority: values.priority,
+      category: values.category,
+      suggested_reply: values.suggestedReply.trim() ? values.suggestedReply.trim() : null,
+    }
+    if (triage.suggestion) {
+      input.ai_category = triage.suggestion.category
+      input.ai_priority = triage.suggestion.priority
+      input.triage_source = triage.suggestion.source
     }
 
     setSubmitting(true)
@@ -143,6 +187,7 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
       const created = await createTicket(input)
       setValues(INITIAL_STATE)
       setFieldErrors({})
+      triage.clear()
       setSubmitting(false)
       const dialog = dialogRef.current
       if (dialog?.open) {
@@ -206,7 +251,7 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
             onClick={handleClose}
             aria-label="Close new ticket dialog"
           >
-            <span aria-hidden="true">×</span>
+            <span aria-hidden="true">x</span>
           </button>
         </header>
 
@@ -259,6 +304,48 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
                 )}
               </div>
 
+              <TriageSuggestionPanel
+                suggestion={triage.suggestion}
+                loading={triage.loading}
+                error={triage.error}
+                onSuggest={() => { void handleSuggest() }}
+                onApply={() => {
+                  if (!triage.suggestion) return
+                  setValues((prev) => ({
+                    ...prev,
+                    category: triage.suggestion?.category ?? prev.category,
+                    priority: triage.suggestion?.priority ?? prev.priority,
+                    suggestedReply: triage.suggestion?.suggested_reply ?? prev.suggestedReply,
+                  }))
+                }}
+                onClear={() => { triage.clear(); lastAppliedRef.current = null }}
+                disabled={submitting || values.title.trim().length < 3 || values.description.trim().length < 1}
+              />
+
+              <div className="field">
+                <label htmlFor={categoryId}>Category</label>
+                <select
+                  id={categoryId}
+                  value={values.category}
+                  onChange={(event) => setField('category', event.target.value as TicketCategory)}
+                  onBlur={handleBlur}
+                  aria-invalid={Boolean(fieldErrors.category)}
+                  aria-describedby={fieldErrors.category ? categoryErrorId : undefined}
+                  disabled={submitting}
+                >
+                  {CATEGORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.category && (
+                  <p id={categoryErrorId} className="field__error" role="alert">
+                    {fieldErrors.category}
+                  </p>
+                )}
+              </div>
+
               <div className="field">
                 <label htmlFor={priorityId}>Priority</label>
                 <select
@@ -282,6 +369,26 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
                   </p>
                 )}
               </div>
+
+              <div className="field">
+                <label htmlFor={suggestedReplyId}>Suggested reply (optional)</label>
+                <textarea
+                  id={suggestedReplyId}
+                  value={values.suggestedReply}
+                  onChange={(event) => setField('suggestedReply', event.target.value)}
+                  onBlur={handleBlur}
+                  aria-invalid={Boolean(fieldErrors.suggested_reply)}
+                  aria-describedby={fieldErrors.suggested_reply ? suggestedReplyErrorId : undefined}
+                  disabled={submitting}
+                  rows={4}
+                  maxLength={2000}
+                />
+                {fieldErrors.suggested_reply && (
+                  <p id={suggestedReplyErrorId} className="field__error" role="alert">
+                    {fieldErrors.suggested_reply}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -295,7 +402,7 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
               Cancel
             </button>
             <button type="submit" form={formId} className="button button--primary" disabled={submitting}>
-              {submitting ? 'Creating…' : 'Create ticket'}
+              {submitting ? 'Creating.' : 'Create ticket'}
             </button>
           </div>
         </form>

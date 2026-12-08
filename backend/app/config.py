@@ -23,6 +23,9 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
         "http://localhost:5173",
     ]
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    ai_timeout_seconds: float = Field(default=12.0, gt=0)
 
     @field_validator("cors_origins")
     @classmethod

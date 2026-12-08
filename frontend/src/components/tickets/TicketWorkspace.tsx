@@ -6,6 +6,7 @@ import { useUsers } from '../../hooks/useUsers'
 import { AppHeader } from '../common/AppHeader'
 import { ErrorBanner } from '../common/ErrorBanner'
 import { SlaSummaryBar } from '../common/SlaSummaryBar'
+import { SupportAssistantPanel } from '../ai/SupportAssistantPanel'
 import { CreateTicketForm } from './CreateTicketForm'
 import { TicketDetailView } from './TicketDetailView'
 import { TicketFilterBar } from './TicketFilterBar'
@@ -20,6 +21,7 @@ export function TicketWorkspace({ user, onLogout }: TicketWorkspaceProps) {
   const [search, setSearch] = useState('')
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const {
     tickets, total, limit, offset, status, priority, loading, error,
     setStatus, setPriority, goToOffset, refresh,
@@ -73,6 +75,7 @@ export function TicketWorkspace({ user, onLogout }: TicketWorkspaceProps) {
         countText={ticketCount}
         userLabel={`${user.name} (${user.role})`}
         onNewTicket={() => setCreateOpen(true)}
+        onOpenAssistant={() => setAssistantOpen((v) => !v)}
         onLogout={onLogout}
       />
       <main className="workspace">
@@ -123,6 +126,18 @@ export function TicketWorkspace({ user, onLogout }: TicketWorkspaceProps) {
           />
         </section>
       </main>
+      <SupportAssistantPanel open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      {!assistantOpen && (
+        <button
+          type="button"
+          className="assistant-launcher"
+          onClick={() => setAssistantOpen(true)}
+          aria-label="Open Support Assistant"
+        >
+          <span aria-hidden="true" className="assistant-launcher__icon">✦</span>
+          <span>Support Assistant</span>
+        </button>
+      )}
       {createOpen && <CreateTicketForm onClose={() => setCreateOpen(false)} onCreated={handleCreated} />}
     </>
   )

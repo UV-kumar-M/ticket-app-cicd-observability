@@ -1,0 +1,240 @@
+﻿{
+  "prompt_version": "triage_v1",
+  "model": "openai/gpt-oss-120b",
+  "results": [
+    {
+      "id": 1,
+      "expected_category": "access",
+      "latency_seconds": 1.9415,
+      "prompt_tokens": 346,
+      "completion_tokens": 240,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "access",
+      "predicted_priority": "high"
+    },
+    {
+      "id": 2,
+      "expected_category": "access",
+      "latency_seconds": 0.8194,
+      "prompt_tokens": 338,
+      "completion_tokens": 231,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "access",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 3,
+      "expected_category": "it",
+      "latency_seconds": 0.9817,
+      "prompt_tokens": 341,
+      "completion_tokens": 168,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "it",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 4,
+      "expected_category": "it",
+      "latency_seconds": 0.9675,
+      "prompt_tokens": 336,
+      "completion_tokens": 160,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "it",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 5,
+      "expected_category": "billing",
+      "latency_seconds": 0.6151,
+      "prompt_tokens": 335,
+      "completion_tokens": 132,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "billing",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 6,
+      "expected_category": "billing",
+      "latency_seconds": 0.6293,
+      "prompt_tokens": 336,
+      "completion_tokens": 111,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "billing",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 7,
+      "expected_category": "hr",
+      "latency_seconds": 0.985,
+      "prompt_tokens": 338,
+      "completion_tokens": 160,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "hr",
+      "predicted_priority": "low"
+    },
+    {
+      "id": 8,
+      "expected_category": "hr",
+      "latency_seconds": 0.9513,
+      "prompt_tokens": 334,
+      "completion_tokens": 193,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "hr",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 9,
+      "expected_category": "facilities",
+      "latency_seconds": 0.9684,
+      "prompt_tokens": 336,
+      "completion_tokens": 182,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "facilities",
+      "predicted_priority": "high"
+    },
+    {
+      "id": 10,
+      "expected_category": "facilities",
+      "latency_seconds": 1.0263,
+      "prompt_tokens": 344,
+      "completion_tokens": 135,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "facilities",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 11,
+      "expected_category": "access",
+      "latency_seconds": 0.9356,
+      "prompt_tokens": 341,
+      "completion_tokens": 219,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "access",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 12,
+      "expected_category": "it",
+      "latency_seconds": 1.0276,
+      "prompt_tokens": 338,
+      "completion_tokens": 127,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "it",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 13,
+      "expected_category": "billing",
+      "latency_seconds": 0.5489,
+      "prompt_tokens": 338,
+      "completion_tokens": 133,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "billing",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 14,
+      "expected_category": "hr",
+      "latency_seconds": 1.4638,
+      "prompt_tokens": 336,
+      "completion_tokens": 182,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "hr",
+      "predicted_priority": "low"
+    },
+    {
+      "id": 15,
+      "expected_category": "facilities",
+      "latency_seconds": 0.7185,
+      "prompt_tokens": 334,
+      "completion_tokens": 135,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "facilities",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 16,
+      "expected_category": "access",
+      "latency_seconds": 1.1641,
+      "prompt_tokens": 335,
+      "completion_tokens": 286,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "access",
+      "predicted_priority": "high"
+    },
+    {
+      "id": 17,
+      "expected_category": "it",
+      "latency_seconds": 0.824,
+      "prompt_tokens": 335,
+      "completion_tokens": 222,
+      "valid": true,
+      "category_match": false,
+      "predicted_category": "facilities",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 18,
+      "expected_category": "hr",
+      "latency_seconds": 0.766,
+      "prompt_tokens": 335,
+      "completion_tokens": 166,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "hr",
+      "predicted_priority": "medium"
+    },
+    {
+      "id": 19,
+      "expected_category": "billing",
+      "latency_seconds": 0.7035,
+      "prompt_tokens": 334,
+      "completion_tokens": 138,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "billing",
+      "predicted_priority": "low"
+    },
+    {
+      "id": 20,
+      "expected_category": "facilities",
+      "latency_seconds": 1.4375,
+      "prompt_tokens": 336,
+      "completion_tokens": 212,
+      "valid": true,
+      "category_match": true,
+      "predicted_category": "facilities",
+      "predicted_priority": "high"
+    }
+  ],
+  "summary": {
+    "total": 20,
+    "structured_output_validity": 1.0,
+    "category_accuracy": 0.95,
+    "valid_count": 20,
+    "correct_count": 19,
+    "prompt_tokens": 6746,
+    "completion_tokens": 3532,
+    "total_tokens": 10278,
+    "mean_latency_seconds": 0.97375,
+    "p95_latency_seconds": 1.4638,
+    "passes_validity_threshold": true,
+    "passes_accuracy_threshold": true
+  }
+}

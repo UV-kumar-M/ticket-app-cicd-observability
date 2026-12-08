@@ -178,6 +178,25 @@ function isFormEncodedBody(body: unknown): body is URLSearchParams {
   return typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams
 }
 
+function buildHeaders(
+  body: unknown,
+  headers: Record<string, string> | undefined,
+  accept = 'application/json, application/problem+json',
+): { requestHeaders: Record<string, string>; requestBody: BodyInit | undefined } {
+  const token = getStoredToken()
+  const formEncoded = isFormEncodedBody(body)
+  return {
+    requestHeaders: {
+      Accept: accept,
+      ...(body === undefined || formEncoded ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    requestBody:
+      body === undefined ? undefined : formEncoded ? body : JSON.stringify(body),
+  }
+}
+
 /**
  * Perform a typed request and return the parsed JSON body.
  * `204 No Content` (and empty bodies) resolve to `undefined`.
@@ -191,40 +210,22 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { method = 'GET', body, signal, headers } = options
   const instance = buildUrl(path)
-  const token = getStoredToken()
-  const formEncoded = isFormEncodedBody(body)
+  const { requestHeaders, requestBody } = buildHeaders(body, headers)
 
   let response: Response
   try {
     response = await fetch(instance, {
       method,
       signal,
-      headers: {
-        Accept: 'application/json, application/problem+json',
-        ...(body === undefined || formEncoded
-          ? {}
-          : { 'Content-Type': 'application/json' }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-      body:
-        body === undefined
-          ? undefined
-          : formEncoded
-            ? body
-            : JSON.stringify(body),
+      headers: requestHeaders,
+      body: requestBody,
     })
   } catch (error) {
     if (isAbortError(error)) {
       throw error
     }
     throw new ApiError(
-      createProblem(
-        0,
-        NETWORK_PROBLEM_TITLE,
-        NETWORK_PROBLEM_DETAIL,
-        instance,
-      ),
+      createProblem(0, NETWORK_PROBLEM_TITLE, NETWORK_PROBLEM_DETAIL, instance),
     )
   }
 
@@ -246,4 +247,56 @@ export async function apiRequest<T>(
   }
 
   return (payload ?? undefined) as T
+}
+
+/**
+ * Perform a request and return the raw Response for streaming reads.
+ * Non-2xx responses are parsed as Problem Details and thrown as ApiError.
+ */
+export async function apiStream(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<Response> {
+  const { method = 'POST', body, signal, headers } = options
+  const instance = buildUrl(path)
+  const { requestHeaders, requestBody } = buildHeaders(
+    body,
+    headers,
+    'text/plain, application/problem+json',
+  )
+
+  let response: Response
+  try {
+    response = await fetch(instance, {
+      method,
+      signal,
+      headers: requestHeaders,
+      body: requestBody,
+    })
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error
+    }
+    throw new ApiError(
+      createProblem(0, NETWORK_PROBLEM_TITLE, NETWORK_PROBLEM_DETAIL, instance),
+    )
+  }
+
+  if (!response.ok) {
+    const payload = await readJsonBody(response)
+    const record = asRecord(payload)
+    const problem = parseProblem(
+      record,
+      response.status,
+      instance,
+      response.statusText || `Request failed with status ${response.status}.`,
+    )
+    const validationErrors = parseValidationErrors(record?.errors)
+    if (response.status === 401) {
+      unauthorizedHandler?.()
+    }
+    throw new ApiError(problem, validationErrors)
+  }
+
+  return response
 }
