@@ -49,9 +49,15 @@ Passwords are hashed with Argon2id (`pwdlib`) and never returned. `POST /auth/to
 
 Handlers in `backend/app/exceptions.py` respond with `Content-Type: application/problem+json` (type, title, status, detail). The frontend parser in `src/api/client.ts` reads that body and surfaces it through hooks and `ErrorBanner`.
 
+## Knowledge-base search (similar resolved tickets)
+
+`backend/app/kb/` provides semantic "similar resolved tickets" search over resolved/closed tickets. `store.py` builds PII-masked documents (title/category/description/resolution text from agent comments, with safe fallback), embeds them with Gemini `gemini-embedding-001` (768 dims) via a warm client seam, and stores vectors in a local Chroma persistent collection (`hnsw:space=cosine`) under `backend/chroma_data/` (git-ignored, rebuildable).
+
+Endpoints (RFC 9457 errors): `POST /kb/similar` (authenticated; top 3, excludes current ticket, server-computed `navigable`, DB-authoritative metadata) and `POST /kb/reindex` (agent-only; idempotent hash-skip rebuild with counts). KB provider/index failures return `503` Problem Details and do not block ticket/comment flows. Startup auto-index is best-effort when configured (`GEMINI_API_KEY`, `KB_AUTOINDEX`), and ticket/comment write hooks best-effort sync/remove index entries.
+
 ## Frontend data flow
 
-`App.tsx` switches views. Feature components call hooks (`useTickets`, `useTicketDetail`, `useUsers`). Hooks call `src/api/*`, which uses `client.ts`. Types in `src/types/api.ts` match backend schemas. Each request passes an `AbortSignal` and is cancelled on unmount.
+`App.tsx` switches views. Feature components call hooks (`useTickets`, `useTicketDetail`, `useUsers`, `useSimilarTickets`). Hooks call `src/api/*`, which uses `client.ts`. Types in `src/types/api.ts` match backend schemas. Each request passes an `AbortSignal` and is cancelled on unmount. Similar-ticket suggestions render in `CreateTicketForm` and `TicketDetailView` via `SimilarTicketsPanel` (non-blocking loading/empty/error states; non-navigable matches are read-only).
 
 ## Run and test
 

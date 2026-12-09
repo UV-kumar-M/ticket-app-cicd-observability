@@ -1,6 +1,9 @@
-
+﻿
 .venv/
 backend/e2e_tickets.db
 
 frontend/test-results/
 frontend/playwright-report/
+
+# Local KB vector index (runtime, rebuildable)
+backend/chroma_data/

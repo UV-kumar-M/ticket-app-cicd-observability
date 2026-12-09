@@ -1,4 +1,4 @@
-"""Domain exceptions and RFC 7807/9457 Problem Details handlers."""
+﻿"""Domain exceptions and RFC 7807/9457 Problem Details handlers."""
 
 from __future__ import annotations
 
@@ -43,6 +43,14 @@ class TicketNotFoundError(DomainError):
     def __init__(self, ticket_id: int) -> None:
         self.ticket_id = ticket_id
         super().__init__(f"Ticket with id {ticket_id} does not exist.")
+
+
+class KnowledgeBaseUnavailableError(DomainError):
+    """Raised when the KB embedding provider or index is unavailable."""
+
+    def __init__(self, detail: str = "Similar-ticket search is temporarily unavailable. Please try again.") -> None:
+        self.detail = detail
+        super().__init__(detail)
 
 
 class ValidationErrorDetail(BaseModel):
@@ -133,6 +141,19 @@ async def ticket_not_found_handler(
     )
 
 
+async def kb_unavailable_handler(
+    request: Request, exc: KnowledgeBaseUnavailableError
+) -> JSONResponse:
+    """Return ``503`` when the knowledge base is unavailable."""
+    return _problem_response(
+        request,
+        problem_type="service-unavailable",
+        title="Service Unavailable",
+        status_code=503,
+        detail=exc.detail,
+    )
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -180,6 +201,7 @@ async def http_exception_handler(
         409: ("conflict", "Conflict"),
         422: ("validation-error", "Validation Error"),
         429: ("too-many-requests", "Too Many Requests"),
+        503: ("service-unavailable", "Service Unavailable"),
     }
     problem_type, title = titles.get(
         exc.status_code, ("http-error", "HTTP Error")

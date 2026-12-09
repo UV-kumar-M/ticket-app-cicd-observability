@@ -97,8 +97,13 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 - `POST /tickets/{ticket_id}/comments` → `201 Created`: Body `{ body }`. `author_id` derived from JWT `current_user.id`.
 - `GET /tickets/{ticket_id}/comments` → `200 OK`: Query `limit`, `offset`. Ordered by `created_at` asc.
 
+
+
+### Knowledge Base (Authenticated)
+- `POST /kb/similar` -> `200 OK`: Body `{ query, exclude_ticket_id? }`. Requires authenticated user (`employee` or `agent`). Returns up to 3 semantically similar `resolved`/`closed` tickets (`ticket_id`, `title`, `category`, `status`, `resolution_snippet`, `similarity` 0.0-1.0, `navigable`). Excludes `exclude_ticket_id` when provided; unknown exclusion is a no-op. Uses DB-authoritative ticket metadata and server-computed `navigable` (agent or ticket reporter). Empty/no-match returns `{ "items": [] }`. Provider/index unavailable returns `503` Problem Details (`service-unavailable`); KB failures do not affect ticket/comment flows.
+- `POST /kb/reindex` -> `200 OK`: Agent role required (`employee` -> `403`, unauthenticated -> `401`). Rebuilds the local Chroma knowledge base from eligible resolved/closed tickets (idempotent, content-hash skip, stale-id removal). Returns `{ indexed, skipped, removed, total }` where `total = indexed + skipped`. Provider/index unavailable returns `503` Problem Details.
 ## 6. Error Format (RFC 7807 / 9457)
-All `401`, `403`, `404`, `409`, `422`, and `500` error responses return `Content-Type: application/problem+json` (and `401` responses include `WWW-Authenticate: Bearer`):
+All `401`, `403`, `404`, `409`, `422`, `500`, and KB `503` error responses return `Content-Type: application/problem+json` (and `401` responses include `WWW-Authenticate: Bearer`):
 ```json
 {
   "type": "https://example.com/problems/forbidden",

@@ -15,6 +15,15 @@ category accuracy, token usage, and latency (`backend/eval/run_eval.py` → `bac
 **Stack:** FastAPI + SQLAlchemy 2.0 + Alembic + SQLite (`backend/`), React 19 + TypeScript strict +
 Vite (`frontend/`). JWT bearer auth (HS256), Argon2id passwords, RFC 9457 Problem Details errors.
 AI uses Groq's OpenAI-compatible API (`openai` SDK, configurable via `GROQ_API_KEY`/`GROQ_MODEL`).
+Knowledge-base search uses Gemini embeddings (`GEMINI_API_KEY`) plus a local ChromaDB collection.
+
+**AI Knowledge-Base Search (Day 17):** Resolved and closed tickets are embedded with Gemini
+`gemini-embedding-001` (768 dimensions) and stored in a persistent local ChromaDB collection
+queried by cosine similarity. `CreateTicketForm` and `TicketDetailView` show the top 3 similar
+resolved tickets with percentage scores and PII-masked resolution snippets; matches belonging to
+other requesters stay readable but non-navigable for employees. Search is exposed as authenticated
+`POST /kb/similar`; rebuild is agent-only `POST /kb/reindex`. Missing credentials or provider/index
+failures degrade to a non-blocking notice and never block ticket workflows.
 
 ## Directory layout
 
@@ -22,10 +31,12 @@ AI uses Groq's OpenAI-compatible API (`openai` SDK, configurable via `GROQ_API_K
 ticket-app-sdd/
 ├── backend/                  # FastAPI API, Alembic migrations, pytest suite, SPEC.md/openapi.json
 │   ├── app/ai/               # Triage, streaming support chat, PII masking
-│   └── eval/                 # 20-ticket synthetic set, run_eval.py, report.json
+│   ├── app/kb/               # Gemini embeddings, ChromaDB store, /kb router and schemas
+│   └── eval/                 # AI triage set (run_eval.py) and KB relevance/latency eval (kb_eval.py)
 ├── frontend/                 # React SPA, typed API client, hooks, Playwright E2E tests
 ├── specs/001-sla-tracking/   # SLA feature spec, plan, tasks, data model, quickstart, contract
 ├── specs/002-ai-triage-streaming/ # AI triage/chat feature artifacts and contracts
+├── specs/003-ai-kb-similar-tickets/ # Knowledge-base similarity search spec, plan, tasks, contracts
 ├── docs/                     # architecture.md (system wiring and conventions)
 ├── .cursor/rules/            # Cursor rules: backend-fastapi, frontend-react, project-conventions
 └── AGENTS.md                 # Repo map, commands, and cross-cutting gotchas
@@ -53,6 +64,28 @@ uv run python -m uvicorn app.main:app --reload
 Set `GROQ_API_KEY` in `.env` to enable AI features; `GROQ_MODEL` defaults to
 `llama-3.3-70b-versatile`. Without a key, `/ai/triage` returns the manual fallback and `/ai/chat`
 returns a friendly unavailable message.
+
+Set `GEMINI_API_KEY` to enable knowledge-base search. `CHROMA_PATH` defaults to
+`backend/chroma_data` (git-ignored, rebuildable), and `KB_AUTOINDEX` (default `true`) indexes
+eligible resolved/closed tickets on startup when the collection is empty. Without a key,
+`/kb/similar` returns a `503` Problem Details response and the UI shows a non-blocking notice.
+Agents can rebuild the index explicitly with `POST /kb/reindex`.
+
+```dotenv
+# backend/.env
+GEMINI_API_KEY=your-gemini-api-key
+CHROMA_PATH=            # blank -> backend/chroma_data
+KB_AUTOINDEX=true
+```
+
+After configuring the key, apply migrations, seed the resolved-ticket knowledge base, and
+optionally validate relevance and latency:
+
+```powershell
+uv run python -m alembic upgrade head
+uv run python -m app.seed
+uv run python -m eval.kb_eval   # optional: writes eval/kb_eval_report.md
+```
 
 API: <http://127.0.0.1:8000> · Swagger UI: <http://127.0.0.1:8000/docs> · Health: `/health`
 
@@ -82,23 +115,33 @@ Development-only credentials; never reuse them in a deployed environment.
 
 ```powershell
 # Backend (from backend/)
-uv run python -m pytest -v        # integration, AuthZ matrix, SLA, AI triage/chat/PII, eval, seed
+uv run python -m pytest -v        # integration, AuthZ matrix, SLA, AI, KB, eval, seed
 uv run python -m ruff check .
 uv run python -m bandit -r app
 uv run python -m pip_audit
 # 20-ticket AI evaluation (requires GROQ_API_KEY; writes the scored report)
 uv run python -m eval.run_eval --input eval/synthetic_tickets.json --output eval/report.json
+# KB relevance + warm latency evaluation (requires GEMINI_API_KEY; writes eval/kb_eval_report.md)
+uv run python -m eval.kb_eval
 
 # Frontend (from frontend/)
 npm run lint                      # ESLint
 npm run build                     # tsc -b + vite build
-npm run test:e2e                  # Playwright, Microsoft Edge channel, 4 SLA/auth tests
+npm run test:e2e                  # Playwright, Microsoft Edge channel, 4 auth/SLA tests
 ```
 
 E2E tests start the backend and frontend automatically and use an isolated `e2e_tickets.db`.
 The AI evaluation scores all 20 synthetic tickets and fails the command if structured-output
 validity drops below 95%, category accuracy below 80%, or any ticket errors; it also reports token
 usage and mean/p95 latency in `eval/report.json`.
+
+The KB evaluation runs 10 fixed relevance queries and 30 warm searches, writes
+`backend/eval/kb_eval_report.md`, and fails if fewer than 7/10 queries are relevant or p95 latency
+is 1.5 s or more.
+
+**Latest verified results (2026-12-09):** 122 backend pytest tests passed; 4 Playwright Edge E2E
+tests passed; KB relevance 10/10; warm latency p50 **504.97 ms** / p95 **737.24 ms** (threshold
+< 1500 ms).
 
 ## Pull request
 

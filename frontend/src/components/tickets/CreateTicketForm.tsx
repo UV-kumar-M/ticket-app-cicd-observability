@@ -5,7 +5,9 @@ import { isApiError } from '../../api/client'
 import type { Ticket, TicketCategory, TicketCreateInput, TicketPriority } from '../../types/api'
 import { ErrorBanner } from '../common/ErrorBanner'
 import { TriageSuggestionPanel } from '../ai/TriageSuggestionPanel'
+import { SimilarTicketsPanel } from '../ai/SimilarTicketsPanel'
 import { useTriageSuggestion } from '../../hooks/useTriageSuggestion'
+import { useSimilarTickets } from '../../hooks/useSimilarTickets'
 
 const PRIORITY_OPTIONS: ReadonlyArray<{ value: TicketPriority; label: string }> = [
   { value: 'low', label: 'Low' },
@@ -31,6 +33,7 @@ type FieldErrors = Partial<Record<FieldName, string>>
 export interface CreateTicketFormProps {
   onClose: () => void
   onCreated: (ticket: Ticket) => void
+  onOpenTicket?: (ticketId: number) => void
 }
 
 interface FormState {
@@ -84,7 +87,7 @@ function serverFieldName(field: string): FieldName | null {
     : null
 }
 
-export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) {
+export function CreateTicketForm({ onClose, onCreated, onOpenTicket }: CreateTicketFormProps) {
   const uid = useId()
   const formId = `${uid}-form`
   const headingId = `${uid}-heading`
@@ -106,6 +109,7 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const triage = useTriageSuggestion()
+  const similar = useSimilarTickets({ title: values.title, description: values.description })
 
   const hasClientErrors = useMemo(
     () => Object.keys(fieldErrors).length > 0,
@@ -320,6 +324,20 @@ export function CreateTicketForm({ onClose, onCreated }: CreateTicketFormProps) 
                 }}
                 onClear={() => { triage.clear(); lastAppliedRef.current = null }}
                 disabled={submitting || values.title.trim().length < 3 || values.description.trim().length < 1}
+              />
+
+              <SimilarTicketsPanel
+                items={similar.items}
+                loading={similar.loading}
+                error={similar.error}
+                hasSearched={similar.hasSearched}
+                onRetry={similar.refresh}
+                onSelect={(ticketId) => {
+                  if (onOpenTicket) {
+                    onOpenTicket(ticketId)
+                    handleClose()
+                  }
+                }}
               />
 
               <div className="field">

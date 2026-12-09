@@ -155,6 +155,36 @@ export interface ChatRequest {
   messages: ChatMessage[]
 }
 
+/** Request body for `POST /kb/similar`. */
+export interface SimilarTicketsRequest {
+  query: string
+  exclude_ticket_id?: number | null
+}
+
+/** One similar-ticket match. */
+export interface SimilarTicketMatch {
+  ticket_id: number
+  title: string
+  category: TicketCategory
+  status: Extract<TicketStatus, 'resolved' | 'closed'>
+  resolution_snippet: string
+  similarity: number
+  navigable: boolean
+}
+
+/** Response from `POST /kb/similar`. */
+export interface SimilarTicketsResponse {
+  items: SimilarTicketMatch[]
+}
+
+/** Response from `POST /kb/reindex`. */
+export interface KbReindexResponse {
+  indexed: number
+  skipped: number
+  removed: number
+  total: number
+}
+
 /** One field-level failure from a `422 Validation Error` response. */
 export interface ValidationErrorDetail {
   field: string

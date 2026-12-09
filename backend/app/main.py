@@ -1,7 +1,9 @@
-"""FastAPI application implementing the Ticket API contract in ``SPEC.md``."""
+﻿"""FastAPI application implementing the Ticket API contract in ``SPEC.md``."""
 
 from __future__ import annotations
 
+import logging
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated
 
@@ -32,18 +34,22 @@ from app.auth import (
     verify_password,
 )
 from app.config import settings
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.exceptions import (
     DuplicateEmailError,
+    KnowledgeBaseUnavailableError,
     TicketNotFoundError,
     UserNotFoundError,
     duplicate_email_handler,
     http_exception_handler,
+    kb_unavailable_handler,
     ticket_not_found_handler,
     unhandled_exception_handler,
     user_not_found_handler,
     validation_exception_handler,
 )
+from app.kb.router import router as kb_router
+from app.kb.store import get_kb_store
 from app.models import Comment, Ticket, User, utc_now
 from app.schemas import (
     CommentCreate,
@@ -67,6 +73,27 @@ from app.schemas import (
 )
 from app.sla import calculate_sla_due_at, classify_sla
 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Warm KB client and auto-index when configured."""
+    store = get_kb_store()
+    try:
+        store.warm()
+        key = settings.gemini_api_key
+        if settings.kb_autoindex and key is not None and key.get_secret_value().strip():
+            db = SessionLocal()
+            try:
+                store.ensure_indexed(db)
+            finally:
+                db.close()
+    except Exception:
+        logger.warning("KB startup initialization failed", exc_info=True)
+    yield
+
+
 app = FastAPI(
     title="Ticket API with Persistence",
     version="0.1.0",
@@ -84,13 +111,17 @@ app = FastAPI(
         {"name": "Tickets", "description": "Support tickets and their lifecycle."},
         {"name": "Comments", "description": "Threaded comments on tickets."},
         {"name": "AI", "description": "AI triage and support assistant."},
+        {"name": "Knowledge Base", "description": "Semantic search over resolved tickets."},
     ],
+    lifespan=lifespan,
 )
 app.include_router(ai_router)
+app.include_router(kb_router)
 
 app.add_exception_handler(UserNotFoundError, user_not_found_handler)
 app.add_exception_handler(DuplicateEmailError, duplicate_email_handler)
 app.add_exception_handler(TicketNotFoundError, ticket_not_found_handler)
+app.add_exception_handler(KnowledgeBaseUnavailableError, kb_unavailable_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
@@ -175,6 +206,25 @@ def _ticket_response(ticket: Ticket, now: datetime) -> TicketResponse:
         is_overdue=sla_state == "overdue",
         sla_state=sla_state,
     )
+
+
+def _kb_sync_ticket(ticket_id: int) -> None:
+    try:
+        store = get_kb_store()
+        db = SessionLocal()
+        try:
+            store.sync_ticket(db, ticket_id)
+        finally:
+            db.close()
+    except Exception:
+        logger.warning("KB sync hook failed for ticket %s", ticket_id, exc_info=True)
+
+
+def _kb_remove_ticket(ticket_id: int) -> None:
+    try:
+        get_kb_store().remove_ticket(ticket_id)
+    except Exception:
+        logger.warning("KB remove hook failed for ticket %s", ticket_id, exc_info=True)
 
 
 @app.get(
@@ -385,6 +435,7 @@ def create_ticket(
     db.add(ticket)
     db.commit()
     db.refresh(ticket)
+    _kb_sync_ticket(ticket.id)
     return _ticket_response(ticket, now)
 
 
@@ -541,6 +592,7 @@ def update_ticket(
     db.add(ticket)
     db.commit()
     db.refresh(ticket)
+    _kb_sync_ticket(ticket.id)
     return _ticket_response(ticket, utc_now())
 
 
@@ -559,8 +611,10 @@ def delete_ticket(
 ) -> Response:
     """Delete a ticket and its comments."""
     ticket = _get_ticket_or_404(db, ticket_id)
+    deleted_id = ticket.id
     db.delete(ticket)
     db.commit()
+    _kb_remove_ticket(deleted_id)
     return Response(status_code=204)
 
 
@@ -593,6 +647,7 @@ def create_comment(
     db.add(comment)
     db.commit()
     db.refresh(comment)
+    _kb_sync_ticket(ticket_id)
     return comment
 
 

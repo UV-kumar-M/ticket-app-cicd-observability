@@ -9,7 +9,9 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "chromadb>=1.5.9",
     "fastapi>=0.165.0",
+    "google-genai>=3.8.0",
     "openai>=2.0.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",

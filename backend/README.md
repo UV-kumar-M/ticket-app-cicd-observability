@@ -25,6 +25,9 @@ The Ticket API lets employees and agents:
 - Read a role-scoped SLA summary (`total`, `overdue`, `due_soon`, `on_track`) from
   `GET /tickets/sla-summary`.
 - Post and page through threaded comments on accessible tickets.
+- Search a knowledge base of resolved/closed tickets for up to three semantically similar
+  matches, each with category, status, a PII-masked resolution snippet, and a cosine
+  similarity score.
 - Consume consistent, machine-readable errors using
   [RFC 7807 / 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457).
 
@@ -45,8 +48,14 @@ Highlights:
 - **SLA tracking** — due dates are stored per ticket, `is_overdue`/`sla_state` are
   derived at response time, and the summary counts partition cleanly
   (`total == overdue + due_soon + on_track`).
+- **Knowledge-base search** — resolved/closed tickets are embedded with Gemini
+  `gemini-embedding-001` (768 dimensions) into a persistent local ChromaDB collection
+  using cosine similarity. Authenticated `POST /kb/similar` returns the top 3 matches,
+  and agent-only `POST /kb/reindex` rebuilds the index idempotently. Provider or index
+  failures return `503` Problem Details and never block ticket workflows.
 - **Isolated tests** — integration and AuthZ matrix tests run against a disposable SQLite
-  database under `tmp_path`, never touching `tickets.db`.
+  database under `tmp_path`, never touching `tickets.db`; KB tests also use a
+  `tmp_path` Chroma directory with deterministic fake embeddings.
 - **Idempotent seed data** — synthetic users, tickets, and comments can be seeded safely
   multiple times.
 
@@ -65,6 +74,8 @@ Highlights:
 | Tokens | `PyJWT` (HS256) |
 | Migrations | Alembic (`render_as_batch=True` for SQLite) |
 | Database | SQLite (`sqlite:///./tickets.db`) |
+| Embeddings | Google Gemini `gemini-embedding-001` via `google-genai` (768 dimensions) |
+| Vector store | ChromaDB persistent local collection (`hnsw:space=cosine`) |
 | Testing | pytest, httpx (via FastAPI `TestClient`) |
 | Linting / SAST / audit | ruff, bandit, pip-audit |
 | Dependency management | uv |
@@ -85,12 +96,21 @@ ticket-app-secure/
 │   ├── exceptions.py   # Domain errors + RFC 7807 problem+json handlers
 │   ├── main.py         # FastAPI app, routes, CORS, exception handlers
 │   ├── sla.py          # Pure weekday-only SLA due-date and classification helpers
+│   ├── ai/             # Triage/chat clients, prompts, and PII masking
+│   ├── kb/
+│   │   ├── router.py   # POST /kb/similar (authenticated), POST /kb/reindex (agent)
+│   │   ├── schemas.py  # Similar-ticket request/response and reindex report models
+│   │   └── store.py    # Gemini embeddings, Chroma persistence, indexing, and search
 │   └── seed.py         # Idempotent synthetic data seeder
 ├── alembic/
 │   ├── env.py          # Migration environment (batch mode for SQLite)
 │   └── versions/       # Versioned migration scripts
+├── eval/
+│   ├── kb_eval.py      # 10-query relevance + 30-request warm latency evaluation
+│   └── kb_eval_report.md
 ├── tests/
 │   ├── test_api.py     # CRUD, pagination, Problem Details, AuthZ matrix, SLA, seed tests
+│   ├── test_kb.py      # KB eligibility, ordering, masking, auth, reindex, degradation
 │   └── test_sla.py     # Pure SLA calculation/classification unit tests
 ├── alembic.ini         # Alembic configuration
 ├── openapi.json        # Exported OpenAPI 3.1 contract
@@ -150,10 +170,22 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 | `ALGORITHM` | No | `HS256` | JWT signing algorithm. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | No | `30` | Access-token lifetime in minutes. |
 | `CORS_ORIGINS` | No | local Vite origins | JSON array of explicitly allowed browser origins. |
+| `GEMINI_API_KEY` | Yes for KB | — | Gemini key used for `gemini-embedding-001`; without it, KB search returns `503` and auto-indexing is skipped. |
+| `GEMINI_EMBEDDING_MODEL` | No | `gemini-embedding-001` | Embedding model used for documents and queries. |
+| `GEMINI_EMBEDDING_DIMENSIONS` | No | `768` | Output vector size. |
+| `CHROMA_PATH` | No | `backend/chroma_data` | Persistent local Chroma directory; git-ignored and safe to delete to rebuild. |
+| `KB_COLLECTION_NAME` | No | `resolved_tickets` | Chroma collection name. |
+| `KB_TOP_K` | No | `3` | Maximum suggestions returned by `/kb/similar` (1–10). |
+| `KB_AUTOINDEX` | No | `true` | Best-effort index build at startup when the collection is empty. |
+| `KB_EMBED_BATCH_SIZE` | No | `100` | Documents embedded per batch during (re)indexing. |
 
 > **Never commit `.env`.** It is listed in `.gitignore`. The repository ships only
 > `.env.example` with a placeholder value. Tests set their own `SECRET_KEY` before
 > importing the application, so they do not need a local `.env`.
+>
+> Knowledge-base search additionally requires `GEMINI_API_KEY`. `CHROMA_PATH` and
+> `KB_AUTOINDEX` are optional overrides; the index directory is local only and must not be
+> committed.
 
 ---
 
@@ -362,6 +394,8 @@ Unauthenticated requests to protected routes return `401` with
 | `DELETE` | `/tickets/{ticket_id}` | Agent | Delete a ticket and cascade comments | `204` |
 | `POST` | `/tickets/{ticket_id}/comments` | Bearer + access | Add a comment as the caller | `201` |
 | `GET` | `/tickets/{ticket_id}/comments` | Bearer + access | List comments (paginated) | `200` |
+| `POST` | `/kb/similar` | Bearer | Top 3 similar resolved/closed tickets (optional `exclude_ticket_id`) | `200` |
+| `POST` | `/kb/reindex` | Agent | Idempotent KB rebuild with indexed/skipped/removed counts | `200` |
 
 ### Create a ticket
 
@@ -583,10 +617,17 @@ The suite covers:
   strict overdue boundary, inactive-status handling, and the four-hour due-soon window.
 - SLA API coverage for create/list/detail fields, resolved/closed behaviour, role-scoped
   summary counts, partition invariants, and the migration backfill.
+- KB coverage (`tests/test_kb.py`) for resolved/closed eligibility, top-3 ordering and
+  field shape, score bounds, exclusion, empty results, query validation, `401`/`403`
+  authorization, idempotent agent reindex, removal on status change/delete, re-embed
+  after resolution edits, PII masking, `503` degradation, and the 18 seeded eligible
+  tickets. Deterministic fake embeddings and a `tmp_path` Chroma directory keep the
+  suite fully offline.
 
 `SECRET_KEY` is set inside `tests/test_api.py` **before** importing `app.main`, and
 `get_db` is overridden with a disposable SQLite engine under pytest's `tmp_path`. The
-real `tickets.db` is never opened or modified.
+real `tickets.db` is never opened or modified. The suite currently collects **122 tests**,
+all passing; the frontend has **4 Playwright E2E tests** on the Microsoft Edge channel.
 
 ---
 
@@ -631,6 +672,66 @@ Offline evaluation (requires configured provider access; exits non-zero when una
 ```powershell
 uv run python -m eval.run_eval
 ```
+
+---
+
+## AI Knowledge-Base Search (Suggest Similar Resolved Tickets)
+
+Resolved and closed tickets are converted to PII-masked documents (title, category,
+description, and resolution text) and embedded with Gemini `gemini-embedding-001`
+(768 dimensions). Vectors persist in a local ChromaDB collection configured with
+`hnsw:space=cosine`, so the index survives restarts and does not re-embed unchanged
+tickets. Content hashes skip unchanged entries, and ticket/comment writes best-effort
+sync the index.
+
+Endpoints:
+
+- `POST /kb/similar` — authenticated. Body: `{ "query": "...", "exclude_ticket_id": 42 }`
+  (`exclude_ticket_id` optional). Returns up to 3 items ordered by descending
+  `similarity` (0.0–1.0), each with `ticket_id`, `title`, `category`, `status`,
+  `resolution_snippet`, and `navigable`. `navigable` is true for agents and for the
+  ticket's reporter; other requesters get a readable but non-navigable match. No
+  matches return `items: []` rather than an error.
+- `POST /kb/reindex` — agent-only. Idempotently rebuilds the index and returns
+  `{ "indexed": n, "skipped": n, "removed": n, "total": n }`, where
+  `indexed + skipped == total`. Employees receive `403`.
+
+The frontend renders these results in `CreateTicketForm` and `TicketDetailView` through
+the shared `SimilarTicketsPanel`, showing percentage similarity and masked snippets with
+permission-aware navigation.
+
+Example (PowerShell, seeded agent):
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/auth/token `
+  -Body @{ username = 'grace@example.com'; password = 'agent-grace-2026' }
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/kb/reindex -Headers $headers
+
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/kb/similar `
+  -Headers $headers -ContentType 'application/json' `
+  -Body '{"query":"VPN disconnects every few minutes on hotel Wi-Fi"}' |
+  ConvertTo-Json -Depth 5
+```
+
+Setup and evaluation (from `backend/`, with `GEMINI_API_KEY` set):
+
+```powershell
+uv run python -m alembic upgrade head
+uv run python -m app.seed
+uv run python -m eval.kb_eval
+```
+
+`eval.kb_eval` writes `eval/kb_eval_report.md` with 10 relevance judgements and 30 warm
+latency samples, and exits non-zero if relevance is below 7/10 or p95 is 1.5 s or more.
+Startup auto-indexing is best-effort and gated by `GEMINI_API_KEY` and `KB_AUTOINDEX`;
+missing credentials or provider/index failures return `503` Problem Details without
+blocking ticket creation, viewing, updates, or comments.
+
+**Latest verified results (2026-12-09):** 122 backend pytest tests passed; 4 Playwright
+Edge E2E tests passed; 10/10 relevant queries; warm latency p50 **504.97 ms** / p95
+**737.24 ms** (threshold < 1500 ms).
 
 ## OpenAPI Contract
 
