@@ -104,6 +104,80 @@
         ]
       }
     },
+    "/kb/similar": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "summary": "Find similar resolved tickets",
+        "description": "Return up to three semantically similar resolved/closed tickets. Authenticated users only. Excludes the optional current ticket.",
+        "operationId": "find_similar_tickets_kb_similar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarTicketsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarTicketsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/kb/reindex": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "summary": "Rebuild knowledge base index",
+        "description": "Rebuild the semantic index from eligible tickets. Agent role required.",
+        "operationId": "reindex_knowledge_base_kb_reindex_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KbReindexResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -1034,6 +1108,129 @@
         "title": "HealthResponse",
         "description": "Liveness response returned by ``GET /health``."
       },
+      "KbReindexResponse": {
+        "properties": {
+          "indexed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Indexed"
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Skipped"
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Removed"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indexed",
+          "skipped",
+          "removed",
+          "total"
+        ],
+        "title": "KbReindexResponse",
+        "description": "Result of a full knowledge-base rebuild."
+      },
+      "SimilarTicketMatch": {
+        "properties": {
+          "ticket_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Ticket Id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Title"
+          },
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "resolution_snippet": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Resolution Snippet"
+          },
+          "similarity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Similarity"
+          },
+          "navigable": {
+            "type": "boolean",
+            "title": "Navigable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "title",
+          "category",
+          "status",
+          "resolution_snippet",
+          "similarity",
+          "navigable"
+        ],
+        "title": "SimilarTicketMatch",
+        "description": "One similar-ticket match."
+      },
+      "SimilarTicketsRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Query"
+          },
+          "exclude_ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Ticket Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "SimilarTicketsRequest",
+        "description": "Request for semantically similar resolved/closed tickets."
+      },
+      "SimilarTicketsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarTicketMatch"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "SimilarTicketsResponse",
+        "description": "Top similar-ticket matches."
+      },
       "SlaSummaryResponse": {
         "properties": {
           "total": {
@@ -1791,6 +1988,10 @@
     {
       "name": "AI",
       "description": "AI triage and support assistant."
+    },
+    {
+      "name": "Knowledge Base",
+      "description": "Semantic search over resolved tickets."
     }
   ]
 }

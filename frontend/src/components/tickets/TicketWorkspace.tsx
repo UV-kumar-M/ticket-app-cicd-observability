@@ -123,6 +123,7 @@ export function TicketWorkspace({ user, onLogout }: TicketWorkspaceProps) {
             onClose={() => updateSelection(null, true)}
             onDeleted={handleDeleted}
             onTicketChanged={refreshData}
+            onOpenTicket={(ticketId) => updateSelection(ticketId)}
           />
         </section>
       </main>
@@ -138,7 +139,16 @@ export function TicketWorkspace({ user, onLogout }: TicketWorkspaceProps) {
           <span>Support Assistant</span>
         </button>
       )}
-      {createOpen && <CreateTicketForm onClose={() => setCreateOpen(false)} onCreated={handleCreated} />}
+      {createOpen && (
+        <CreateTicketForm
+          onClose={() => setCreateOpen(false)}
+          onCreated={handleCreated}
+          onOpenTicket={(ticketId) => {
+            setCreateOpen(false)
+            updateSelection(ticketId)
+          }}
+        />
+      )}
     </>
   )
 }

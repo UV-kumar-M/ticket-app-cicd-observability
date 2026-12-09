@@ -7,6 +7,8 @@ import { PriorityBadge } from '../common/PriorityBadge'
 import { SlaBadge } from '../common/SlaBadge'
 import { StatusBadge } from '../common/StatusBadge'
 import { useTicketDetail } from '../../hooks/useTicketDetail'
+import { useSimilarTickets } from '../../hooks/useSimilarTickets'
+import { SimilarTicketsPanel } from '../ai/SimilarTicketsPanel'
 import { CommentForm } from './CommentForm'
 import { CommentList } from './CommentList'
 
@@ -40,6 +42,7 @@ export interface TicketDetailViewProps {
   onClose: () => void
   onDeleted: () => void
   onTicketChanged: () => void
+  onOpenTicket?: (ticketId: number) => void
 }
 
 export function TicketDetailView({
@@ -51,6 +54,7 @@ export function TicketDetailView({
   onClose,
   onDeleted,
   onTicketChanged,
+  onOpenTicket,
 }: TicketDetailViewProps) {
   const uid = useId()
   const headingId = `${uid}-heading`
@@ -74,6 +78,12 @@ export function TicketDetailView({
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const authorNames = new Map(users.map((user) => [user.id, user.name]))
+  const similar = useSimilarTickets({
+    title: ticket?.title ?? '',
+    description: ticket?.description ?? '',
+    excludeTicketId: ticket?.id ?? null,
+    enabled: Boolean(ticket),
+  })
 
   async function handleStatusChange(next: TicketStatus | undefined) {
     if (!ticket || !next || next === ticket.status) {
@@ -297,6 +307,16 @@ export function TicketDetailView({
               />
             )}
           </section>
+
+          <SimilarTicketsPanel
+            title="Similar resolved tickets"
+            items={similar.items}
+            loading={similar.loading}
+            error={similar.error}
+            hasSearched={similar.hasSearched}
+            onRetry={similar.refresh}
+            onSelect={(id) => onOpenTicket?.(id)}
+          />
 
           <CommentList comments={ticket.comments} authorNames={authorNames} />
 

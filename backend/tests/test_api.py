@@ -2069,15 +2069,15 @@ def test_seed_is_idempotent_and_seeded_users_can_authenticate(
     monkeypatch.setattr(seed_module, "SessionLocal", session_factory)
 
     first_run = seed_module.seed()
-    assert first_run == {"users": 4, "tickets": 8, "comments": 6}
+    assert first_run == {"users": 4, "tickets": 26, "comments": 27}
 
     second_run = seed_module.seed()
     assert second_run == {"users": 0, "tickets": 0, "comments": 0}
 
     with session_factory() as db:
         assert db.scalar(select(func.count()).select_from(User)) == 4
-        assert db.scalar(select(func.count()).select_from(Ticket)) == 8
-        assert db.scalar(select(func.count()).select_from(Comment)) == 6
+        assert db.scalar(select(func.count()).select_from(Ticket)) == 26
+        assert db.scalar(select(func.count()).select_from(Comment)) == 27
         seeded_users = db.scalars(select(User).order_by(User.id)).all()
         assert {user.role for user in seeded_users} == {"employee", "agent"}
         assert all(
@@ -2113,7 +2113,7 @@ def test_seed_is_idempotent_and_seeded_users_can_authenticate(
         params={"limit": 100},
     )
     assert all_tickets.status_code == 200
-    assert all_tickets.json()["total"] == 8
+    assert all_tickets.json()["total"] == 26
 
     ada_tickets = client.get(
         "/tickets",
@@ -2121,7 +2121,7 @@ def test_seed_is_idempotent_and_seeded_users_can_authenticate(
         params={"limit": 100},
     )
     assert ada_tickets.status_code == 200
-    assert ada_tickets.json()["total"] == 3
+    assert ada_tickets.json()["total"] == 9
     assert all(
         item["reporter_id"] == user_ids[ada["email"]]
         for item in ada_tickets.json()["items"]

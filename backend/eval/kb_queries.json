@@ -1,0 +1,62 @@
+[
+  {
+    "id": "q01",
+    "query": "VPN disconnects every few minutes on hotel Wi-Fi",
+    "expected_title": "VPN disconnects every few minutes on hotel Wi-Fi",
+    "topic": "Network/VPN"
+  },
+  {
+    "id": "q02",
+    "query": "Cannot connect to VPN from my home internet",
+    "expected_title": "Cannot connect to VPN from home network",
+    "topic": "Network/VPN"
+  },
+  {
+    "id": "q03",
+    "query": "VPN says connected but internal company sites won't load",
+    "expected_title": "VPN connected but internal sites unreachable",
+    "topic": "Network/VPN"
+  },
+  {
+    "id": "q04",
+    "query": "SSO login fails after I reset my password",
+    "expected_title": "SSO login fails after password reset",
+    "topic": "Authentication/SSO"
+  },
+  {
+    "id": "q05",
+    "query": "Authenticator MFA code is rejected when signing in",
+    "expected_title": "MFA code not accepted during sign-in",
+    "topic": "Authentication/SSO"
+  },
+  {
+    "id": "q06",
+    "query": "Laptop battery drains very fast",
+    "expected_title": "Laptop battery drains quickly",
+    "topic": "Hardware"
+  },
+  {
+    "id": "q07",
+    "query": "External monitor not detected when plugged in with HDMI",
+    "expected_title": "External monitor not detected over HDMI",
+    "topic": "Hardware"
+  },
+  {
+    "id": "q08",
+    "query": "I was charged twice on my monthly invoice",
+    "expected_title": "Duplicate charge on monthly statement",
+    "topic": "Billing"
+  },
+  {
+    "id": "q09",
+    "query": "Outlook is not sending or receiving emails",
+    "expected_title": "Outlook cannot send or receive email",
+    "topic": "Email"
+  },
+  {
+    "id": "q10",
+    "query": "Need access to a GitHub repository for my project",
+    "expected_title": "Need access to GitHub repository",
+    "topic": "Software Access"
+  }
+]
