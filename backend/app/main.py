@@ -20,7 +20,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -232,10 +232,17 @@ def _kb_remove_ticket(ticket_id: int) -> None:
     response_model=HealthResponse,
     tags=["Health"],
     summary="Health check",
-    description="Returns a simple liveness response.",
+    description="Returns an application liveness response and verifies database reachability.",
 )
-def get_health() -> HealthResponse:
-    """Return a liveness response."""
+def get_health(db: DbSession) -> HealthResponse:
+    """Verify app liveness and database reachability."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unreachable",
+        ) from exc
     return HealthResponse()
 
 
