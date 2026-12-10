@@ -32,6 +32,9 @@ jobs:
       - name: Run Ruff lint
         run: uv run ruff check .
 
+      - name: Run Bandit security scan
+        run: uv run bandit -r app
+
       - name: Run Pytest
         env:
           SECRET_KEY: "ci-test-secret-key-not-for-prod"
