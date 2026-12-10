@@ -14,12 +14,14 @@ from openai import (
     InternalServerError,
     RateLimitError,
 )
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from app.ai import client as ai_client
 from app.ai.pii import mask_pii
 from app.ai.prompt import TRIAGE_PROMPT_VERSION, load_prompt
 from app.config import settings
+from app.observability import daily_metrics, estimate_groq_llm_cost
 from app.schemas import TriageLLMOutput, TriageRequest, TriageResponse
 
 logger = logging.getLogger(__name__)
@@ -87,18 +89,44 @@ async def suggest_triage(payload: TriageRequest) -> TriageResponse:
         if remaining <= 0:
             break
         try:
-            response = await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=settings.groq_model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_content},
-                    ],
-                    response_format={"type": "json_object"},
-                    temperature=0,
-                ),
-                timeout=remaining,
-            )
+            started = time.perf_counter()
+            with trace.get_tracer("ticket-app").start_as_current_span("llm.triage") as span:
+                span.set_attribute("llm.provider", "groq")
+                span.set_attribute("llm.model", settings.groq_model)
+                response = await asyncio.wait_for(
+                    client.chat.completions.create(
+                        model=settings.groq_model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_content},
+                        ],
+                        response_format={"type": "json_object"},
+                        temperature=0,
+                    ),
+                    timeout=remaining,
+                )
+                usage = getattr(response, "usage", None)
+                prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+                completion_tokens = int(
+                    getattr(usage, "completion_tokens", 0) or 0
+                )
+                total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+                if total_tokens == 0:
+                    total_tokens = prompt_tokens + completion_tokens
+                latency_ms = (time.perf_counter() - started) * 1000
+                estimated_cost = estimate_groq_llm_cost(
+                    prompt_tokens, completion_tokens
+                )
+                span.set_attribute("llm.latency_ms", latency_ms)
+                span.set_attribute("llm.prompt_tokens", prompt_tokens)
+                span.set_attribute("llm.completion_tokens", completion_tokens)
+                span.set_attribute("llm.total_tokens", total_tokens)
+                span.set_attribute("llm.estimated_cost_usd", estimated_cost)
+                daily_metrics.record_llm(
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                )
             content = (response.choices[0].message.content or "").strip()
             data = _extract_json(content)
             parsed = TriageLLMOutput.model_validate(data)

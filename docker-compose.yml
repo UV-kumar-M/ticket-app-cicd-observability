@@ -1,4 +1,10 @@
 services:
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+
   db:
     image: postgres:16-alpine
     environment:
@@ -23,6 +29,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tickets}:${POSTGRES_PASSWORD:-tickets_dev_password}@db:5432/${POSTGRES_DB:-tickets_db}
       CHROMA_PATH: /app/chroma_data
       CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
     ports:
       - "8000:8000"
     volumes:
