@@ -13,15 +13,15 @@ FROM python:3.14-slim-bookworm AS runtime
 WORKDIR /app
 RUN useradd --create-home --shell /bin/bash appuser
 
-COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
 
-COPY alembic.ini ./
-COPY alembic ./alembic
-COPY prompts ./prompts
-COPY app ./app
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser alembic ./alembic
+COPY --chown=appuser:appuser prompts ./prompts
+COPY --chown=appuser:appuser app ./app
 
-RUN mkdir -p /app/chroma_data && chown -R appuser:appuser /app
+RUN mkdir -p /app/chroma_data && chown appuser:appuser /app/chroma_data
 USER appuser
 
 EXPOSE 8000
