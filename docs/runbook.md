@@ -49,6 +49,9 @@ Use `docker compose down -v` only when PostgreSQL and Chroma data should also be
 - Liveness and database check: `http://localhost:8000/health`
 - Daily UTC metrics summary: `http://localhost:8000/metrics/summary`
 
+`/metrics/summary` is stored in memory in the `api` container. All counters,
+latencies, and LLM cost metrics reset when the `api` container restarts.
+
 Example:
 
 ```powershell

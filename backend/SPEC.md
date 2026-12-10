@@ -54,7 +54,8 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 ## 4. Authorization Matrix (RBAC)
 | Endpoint | Unauthenticated | `employee` (own ticket) | `employee` (other's ticket) | `agent` |
 | --- | --- | --- | --- | --- |
-| `GET /health` | `200` | `200` | `200` | `200` |
+| `GET /health` | `200` / `503` | `200` / `503` | `200` / `503` | `200` / `503` |
+| `GET /metrics/summary` | `200` | `200` | `200` | `200` |
 | `POST /auth/register` | `201` (forces `employee`) | `201` | `201` | `201` |
 | `POST /auth/token` | `200` / `401` | `200` / `401` | `200` / `401` | `200` / `401` |
 | `GET /auth/me` | `401` | `200` | `200` | `200` |
@@ -72,7 +73,8 @@ Provide a persistent, authenticated, role-based REST API for creating and managi
 ## 5. API Endpoints
 
 ### Health & Auth
-- `GET /health` → `200 OK` `{ "status": "ok" }`
+- `GET /health` → `200 OK` `{ "status": "ok" }`; `503 Service Unavailable` if database reachability fails.
+- `GET /metrics/summary` → `200 OK`: in-memory UTC-daily request and LLM metrics.
 - `POST /auth/register` → `201 Created`: Body `{ name, email, password }` (`password` 8–128 chars). Forces `role = "employee"`. Returns `UserResponse`. `409 Conflict` on duplicate email; `422` on invalid input.
 - `POST /auth/token` → `200 OK`: Form (`OAuth2PasswordRequestForm`): `username` (email), `password`. Returns `{ access_token, token_type: "bearer" }`.
 - `GET /auth/me` → `200 OK`: Returns `UserResponse` for authenticated user.

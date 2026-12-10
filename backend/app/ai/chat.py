@@ -57,6 +57,7 @@ async def stream_chat(payload: ChatRequest) -> AsyncIterator[str]:
                 model=settings.groq_model,
                 messages=messages,
                 stream=True,
+                stream_options={"include_usage": True},
                 timeout=settings.ai_timeout_seconds,
             )
             async for chunk in stream:
@@ -81,7 +82,9 @@ async def stream_chat(payload: ChatRequest) -> AsyncIterator[str]:
                 total_tokens = prompt_tokens + completion_tokens
             latency_ms = (time.perf_counter() - started) * 1000
             estimated_cost = estimate_groq_llm_cost(
-                prompt_tokens, completion_tokens
+                prompt_tokens,
+                completion_tokens,
+                model=settings.groq_model,
             )
             span.set_attribute("llm.latency_ms", latency_ms)
             span.set_attribute("llm.prompt_tokens", prompt_tokens)
@@ -92,6 +95,7 @@ async def stream_chat(payload: ChatRequest) -> AsyncIterator[str]:
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
+                model=settings.groq_model,
             )
         if not emitted:
             # Empty completion - provide a readable fallback.
