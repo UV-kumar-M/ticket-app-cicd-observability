@@ -42,7 +42,7 @@ jobs:
           KB_AUTOINDEX: "false"
           GROQ_API_KEY: ""
           GEMINI_API_KEY: ""
-        run: uv run pytest -v
+        run: uv run python -m pytest -v
 
   frontend:
     name: Frontend Lint & Build
