@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated
@@ -34,7 +35,7 @@ from app.auth import (
     verify_password,
 )
 from app.config import settings
-from app.database import SessionLocal, get_db
+from app.database import SessionLocal, engine, get_db
 from app.exceptions import (
     DuplicateEmailError,
     KnowledgeBaseUnavailableError,
@@ -51,6 +52,11 @@ from app.exceptions import (
 from app.kb.router import router as kb_router
 from app.kb.store import get_kb_store
 from app.models import Comment, Ticket, User, utc_now
+from app.observability import (
+    configure_structured_logging,
+    configure_tracing,
+    daily_metrics,
+)
 from app.schemas import (
     CommentCreate,
     CommentListResponse,
@@ -115,6 +121,9 @@ app = FastAPI(
     ],
     lifespan=lifespan,
 )
+configure_structured_logging()
+configure_tracing(app, engine)
+
 app.include_router(ai_router)
 app.include_router(kb_router)
 
@@ -125,6 +134,42 @@ app.add_exception_handler(KnowledgeBaseUnavailableError, kb_unavailable_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
+
+
+@app.middleware("http")
+async def log_and_track_requests(request: Request, call_next):
+    """Log structured request metadata and update in-memory daily metrics."""
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        latency_ms = (time.perf_counter() - started) * 1000
+        daily_metrics.record_request(latency_ms, is_error=True)
+        logger.exception(
+            "HTTP request failed",
+            extra={
+                "http_method": request.method,
+                "http_path": request.url.path,
+                "http_status": 500,
+                "http_latency_ms": round(latency_ms, 3),
+            },
+        )
+        raise
+
+    latency_ms = (time.perf_counter() - started) * 1000
+    is_error = response.status_code >= 500
+    daily_metrics.record_request(latency_ms, is_error=is_error)
+    logger.log(
+        logging.ERROR if is_error else logging.INFO,
+        "HTTP request completed",
+        extra={
+            "http_method": request.method,
+            "http_path": request.url.path,
+            "http_status": response.status_code,
+            "http_latency_ms": round(latency_ms, 3),
+        },
+    )
+    return response
 
 
 @app.middleware("http")
@@ -244,6 +289,16 @@ def get_health(db: DbSession) -> HealthResponse:
             detail="Database unreachable",
         ) from exc
     return HealthResponse()
+
+
+@app.get(
+    "/metrics/summary",
+    tags=["Health"],
+    summary="Daily metrics summary",
+)
+def get_metrics_summary() -> dict[str, object]:
+    """Return in-memory UTC-daily request and LLM metrics."""
+    return daily_metrics.summary()
 
 
 @app.post(
