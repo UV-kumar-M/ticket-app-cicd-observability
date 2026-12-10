@@ -7,3 +7,4 @@ frontend/playwright-report/
 
 # Local KB vector index (runtime, rebuildable)
 backend/chroma_data/
+.env
