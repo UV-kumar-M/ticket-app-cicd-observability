@@ -184,7 +184,7 @@
           "Health"
         ],
         "summary": "Health check",
-        "description": "Returns a simple liveness response.",
+        "description": "Returns an application liveness response and verifies database reachability.",
         "operationId": "get_health_health_get",
         "responses": {
           "200": {
@@ -193,6 +193,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics/summary": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Daily metrics summary",
+        "description": "Return in-memory UTC-daily request and LLM metrics.",
+        "operationId": "get_metrics_summary_metrics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Metrics Summary Metrics Summary Get"
                 }
               }
             }

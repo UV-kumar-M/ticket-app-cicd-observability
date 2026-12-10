@@ -28,7 +28,7 @@ class Settings(BaseSettings):
         "http://localhost:5173",
     ]
     groq_api_key: SecretStr | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     ai_timeout_seconds: float = Field(default=12.0, gt=0)
 
     gemini_api_key: SecretStr | None = None

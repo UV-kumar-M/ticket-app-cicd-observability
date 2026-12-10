@@ -18,15 +18,26 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-GROQ_INPUT_COST_PER_MILLION = 0.59
-GROQ_OUTPUT_COST_PER_MILLION = 0.79
+MODEL_PRICING_PER_MILLION = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+}
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
 
-def estimate_groq_llm_cost(prompt_tokens: int, completion_tokens: int) -> float:
-    """Estimate Groq llama-3.3-70b-versatile cost in USD."""
+def estimate_groq_llm_cost(
+    prompt_tokens: int,
+    completion_tokens: int,
+    model: str = DEFAULT_GROQ_MODEL,
+) -> float:
+    """Estimate Groq cost from model-specific input/output rates."""
+    input_rate, output_rate = MODEL_PRICING_PER_MILLION.get(
+        model,
+        MODEL_PRICING_PER_MILLION[DEFAULT_GROQ_MODEL],
+    )
     return (
-        max(0, prompt_tokens) / 1_000_000 * GROQ_INPUT_COST_PER_MILLION
-        + max(0, completion_tokens) / 1_000_000 * GROQ_OUTPUT_COST_PER_MILLION
+        max(0, prompt_tokens) / 1_000_000 * input_rate
+        + max(0, completion_tokens) / 1_000_000 * output_rate
     )
 
 
@@ -138,14 +149,12 @@ class DailyMetricsTracker:
         prompt_tokens: int,
         completion_tokens: int,
         total_tokens: int,
+        model: str = DEFAULT_GROQ_MODEL,
     ) -> float:
         prompt = max(0, prompt_tokens)
         completion = max(0, completion_tokens)
         total = max(0, total_tokens)
-        cost = (
-            prompt / 1_000_000 * GROQ_INPUT_COST_PER_MILLION
-            + completion / 1_000_000 * GROQ_OUTPUT_COST_PER_MILLION
-        )
+        cost = estimate_groq_llm_cost(prompt, completion, model)
         day = self.day()
         with self._lock:
             data = self._day_data(day)
