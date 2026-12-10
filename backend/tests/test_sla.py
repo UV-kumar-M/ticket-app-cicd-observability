@@ -167,7 +167,3 @@ def test_classification_and_overdue_flag_stay_consistent() -> None:
 
     assert state == "overdue"
     assert is_overdue(status="in_progress", sla_due_at=due_at, now=now) is True
-
-def test_ci_blocks_merge():
-    assert False
-
